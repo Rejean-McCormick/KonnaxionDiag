@@ -901,12 +901,12 @@ def runtime_smoke(config: AppConfig, level_id: str, level_name: str) -> LevelRes
     section = kx_config(config)
     frontend_dir = paths["frontend"] or config.target_root_path
     backend_dir = paths["backend"] or config.target_root_path
-    urls = section.get("local_urls", ["http://127.0.0.1:3000", "http://127.0.0.1:8000/api/"])
+    urls = section.get("local_urls", ["http://127.0.0.1:21130", "http://127.0.0.1:21131/api/"])
     if _i18n_focused(config):
         # The bilingual probe only needs the frontend shell. Do not make an
         # unrelated backend outage contaminate the focused i18n verdict.
-        frontend_urls = [str(url) for url in urls if ":3000" in str(url)]
-        urls = frontend_urls or ["http://127.0.0.1:3000"]
+        frontend_urls = [str(url) for url in urls if ":21130" in str(url)]
+        urls = frontend_urls or ["http://127.0.0.1:21130"]
     findings: list[Finding] = []
     started_processes: list[subprocess.Popen[str] | None] = []
     worlds: dict[str, Any] = {}
@@ -921,11 +921,11 @@ def runtime_smoke(config: AppConfig, level_id: str, level_name: str) -> LevelRes
             backend_cmd = command_value(config, "backend_runtime_start")
             frontend_cmd = command_value(config, "frontend_runtime_start")
             backend_needed = any(
-                not result.ok and (":8000" in url or "/api" in url)
+                not result.ok and (":21131" in url or "/api" in url)
                 for url, result in initial.items()
             )
             frontend_needed = any(
-                not result.ok and ":3000" in url
+                not result.ok and ":21130" in url
                 for url, result in initial.items()
             )
             backend_proc = _start_runtime_process(backend_cmd, backend_dir, config.env()) if backend_needed else None
@@ -1049,7 +1049,7 @@ def runtime_smoke(config: AppConfig, level_id: str, level_name: str) -> LevelRes
             ))
             outputs_i18n = ""
         elif i18n_report.get("detected") and not _worlds_focused(config):
-            frontend_url = next((str(url) for url in urls if ":3000" in str(url)), str(urls[0]) if urls else "http://127.0.0.1:3000")
+            frontend_url = next((str(url) for url in urls if ":21130" in str(url)), str(urls[0]) if urls else "http://127.0.0.1:21130")
             probe_path = str(section.get("i18n_browser_probe_path", "/ekoh/dashboard?sidebar=ekoh"))
             i18n_timeout = int(section.get("i18n_browser_probe_timeout_seconds", 180))
             custom_i18n_cmd = command_value(config, "i18n_browser_probe")
