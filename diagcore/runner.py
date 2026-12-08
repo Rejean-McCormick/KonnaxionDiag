@@ -99,6 +99,14 @@ def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_o
     restore=tuple(dict.fromkeys([*DEFAULT_RESTORE,*exec_cfg.get('protect_tracked_restore_paths',[])]))
     mutation_forbidden=not bool(exec_cfg.get('allow_target_mutation',False))
     protect=bool(exec_cfg.get('protect_tracked_files',True)) or mutation_forbidden
+    # This one local fixture campaign runs the product-owned test script, not a
+    # release qualification. Never invoke Git or restore unrelated working files.
+    # No other campaign, including release-all, can use this exemption.
+    focused_ekoh = (levels is None and selection == 'ekoh-validation'
+                    and not campaign_meta.get('final_release_gate', False)
+                    and [x['id'] for x in selected] == ['N00', 'N02', 'N03', 'N04'])
+    if focused_ekoh:
+        protect=False
     before=_git_status(target,(*ignore,*restore)) if protect else None
     restore_state=_snapshot_paths(target,restore) if protect else {}
     if current.exists():shutil.rmtree(current,ignore_errors=True)

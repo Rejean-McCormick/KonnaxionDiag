@@ -1384,5 +1384,11 @@ CHECKS["N11"] = correlation
 
 
 def run_domain(config: AppConfig, level_id: str, level_name: str) -> LevelResult:
+    if _current_campaign(config) == "ekoh-validation":
+        from .ekoh import run_ekoh, discover_ekoh
+        if level_id == "N00":
+            return discover_ekoh(config, level_id, level_name)
+        if level_id in {"N02", "N03", "N04"}:
+            return run_ekoh(config, level_id, level_name)
     fn=CHECKS[level_id]
     return fn(config,level_id,level_name)

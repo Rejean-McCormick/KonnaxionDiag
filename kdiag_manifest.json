@@ -449,6 +449,11 @@
     }
   ],
   "campaigns": {
+    "ekoh-validation": {
+      "description": "Local EkoH regression: disposable PostgreSQL, frontend and frontend/backend contracts. No release authorization.",
+      "levels": ["N00", "N02", "N03", "N04"],
+      "profile": "levelup"
+    },
     "health-quick": {
       "description": "Quick general-health check: discovery/static state, local Capsule support, diagnostic integrity, repository secret hygiene and production-security configuration. No Playwright, full build, DB suite or remote VPS dependency.",
       "execution": "sequential",

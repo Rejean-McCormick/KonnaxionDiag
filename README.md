@@ -56,3 +56,8 @@ Evidence typically resides under `.konnaxiondiag/current/`, including level resu
 Refer to `docs/SECURITY_ASSURANCE_V4_2.md` and `docs/KX_AGENT_PEP_INTEGRATION.md` for architecture and the mandatory Agent integration.
 
 **Lot 1B (4.2.5):** `verify-activation` is the stricter Agent PEP consumption contract. A production Agent must independently measure the actual deployed ReleaseSet and supply its digest; this repository does not deploy or upgrade the Agent.
+
+
+## EkoH local regression
+
+Use `python kdiag.py run ekoh-validation --target <Konnaxion>` or select `ekoh-validation` in the launcher. See [EkoH qualification](docs/EKOH_QUALIFICATION.md). This focused campaign is not release admission.
