@@ -39,3 +39,7 @@ Qualification n’est ni déploiement ni autorisation d’exécuter; un résulta
 - `AGENTS.md` : s'il existe déjà chez le propriétaire, ses consignes priment sur ces propositions; sinon l'overlay peut en ajouter un sans remplacement.
 - `PROFIL_INGENIERIE.md` : optionnel, uniquement après exécution réelle de RepoSurveyor sur un dépôt local et accord explicite pour sa copie.
 - Le Framework Kristal v11 est un standard documentaire **facultatif** : lire le profil réellement verrouillé, sans imposer de migration.
+
+## EkoH focused local qualification (2026-12-07)
+
+For EkoH regression start with [`EKOH_QUALIFICATION.md`](../EKOH_QUALIFICATION.md), then the host `scripts/Test-EkoH.ps1`, not the ReleaseSet workflow in the historical inventory above. `ekoh-validation` invokes owner-maintained tests; no Git, delivery fingerprint or release authorization. Latest operator run `20261208T005331Z-035c6f17` passed all four levels. No browser or full release qualification inferred.

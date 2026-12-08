@@ -52,3 +52,7 @@ External authorities emit `konnaxiondiag.attestation.v1` bound to the ReleaseSet
 ## PEP integration
 
 The PEP must use `assurance.pep.verify_release_authorization()` or an equivalent implementation. Caller-supplied options cannot disable gating for protected actions. See `KX_AGENT_PEP_INTEGRATION.md`.
+
+## Focused host regression: EkoH
+
+`ekoh-validation` is a local functional campaign (N00 → N02 → N03 → N04) delegating to Konnaxion `scripts/Test-EkoH.ps1`. It is not a ReleaseSet/assurance/S14/PEP path and does not run Git or delivery fingerprint controls. Host-owned tests include targeted HTTP security and physical World clone regression as of GC3c. See [EkoH qualification](EKOH_QUALIFICATION.md) for the run evidence and scope. Existing full release campaigns remain separate.
