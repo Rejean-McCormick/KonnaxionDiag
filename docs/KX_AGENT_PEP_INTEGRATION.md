@@ -1,5 +1,10 @@
 # Konnaxion Agent PEP integration contract
 
+<!-- kx-offline-v6:begin -->
+> **Complément V6.** Voir [qualification de la capsule autonome](CAPSULE_OFFLINE_RELEASESET_V6.md). Les huit composants, l'indépendance des mesures et les exigences de signature restent obligatoires.
+<!-- kx-offline-v6:end -->
+
+
 This document describes the P0 integration required in the Konnaxion Agent / Capsule Manager. The Agent source was not part of the KonnaxionDiag v4.2 package, so these changes cannot be truthfully claimed as applied here.
 
 ## Required invariant

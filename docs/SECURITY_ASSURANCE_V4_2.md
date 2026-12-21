@@ -1,5 +1,10 @@
 # Security Assurance v4.2
 
+<!-- kx-offline-v6:begin -->
+> **Complément V6.** Voir [qualification de la capsule autonome](CAPSULE_OFFLINE_RELEASESET_V6.md). Les huit composants, l'indépendance des mesures et les exigences de signature restent obligatoires.
+<!-- kx-offline-v6:end -->
+
+
 KonnaxionDiag v4.2 formalizes release security as an exact subject, a set of independently verifiable attestations, and a fail-closed authorization consumed by the real enforcement point.
 
 ## 1. Taxonomies remain separate

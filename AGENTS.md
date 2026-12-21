@@ -4,6 +4,13 @@
 
 # Consignes agents — KonnaxionDiag
 
+<!-- kx-offline-v6:begin -->
+## Qualification offline V6
+
+Lire [le contrat ReleaseSet](docs/CAPSULE_OFFLINE_RELEASESET_V6.md) avant de modifier S09, le Release Gate ou la liaison au PEP. Ne pas imiter une preuve manquante ou réutiliser les preuves de l'ancienne production pour une candidate.
+<!-- kx-offline-v6:end -->
+
+
 > Proposition rédigée à partir du SmartDump du 20 novembre 2026. Ce fichier ne remplace pas une décision, un contrat ni une politique du propriétaire. En cas de consigne plus récente, **la consigne propriétaire prévaut**.
 
 - Commencer par [`docs/ai/INDEX.md`](docs/ai/INDEX.md), puis [`docs/ai/AI_CONTEXT.md`](docs/ai/AI_CONTEXT.md).
@@ -14,3 +21,6 @@
 - Ne lancer ni effet distant, ni déploiement, ni publication, ni migration, ni promotion de preuves sans approbation explicite.
 - Les rapports RepoSurveyor sont des **profils d'ingénierie**, pas des certificats de maturité. Ne pas les inventer.
 - Le Framework Kristal v11 reste facultatif et non bloquant, sauf contrat adopté explicitement par ce propriétaire.
+
+
+**Politique Git du propriétaire :** travailler directement sur main, sans créer de branche secondaire d’initiative IA. Vérifier état propre, origine et provenance avant les changements. Ne pas réécrire les commits historiques utilisés dans les reçus de release.

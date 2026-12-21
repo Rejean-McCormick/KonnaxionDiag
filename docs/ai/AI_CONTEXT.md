@@ -5,6 +5,13 @@
 <!-- kOA Doc Server · Docs IA · lot 03 · projet : KonnaxionDiag · proposition dérivée à valider -->
 # Contexte IA — KonnaxionDiag
 
+<!-- kx-offline-v6:begin -->
+## Qualification de la capsule autonome V6
+
+Lire [le contrat offline](../CAPSULE_OFFLINE_RELEASESET_V6.md). Vérifier les producteurs réels de preuves et les identités mesurées ; conserver la séparation qualification, autorisation et exécution.
+<!-- kx-offline-v6:end -->
+
+
 ## Identité et périmètre observés
 
 Diagnostic indépendant Konnaxion : vérifications fonctionnelles N00–N11, de sécurité S00–S14 et preuves de ReleaseSet.

@@ -4,6 +4,11 @@
 
 # KonnaxionDiag
 
+<!-- kx-offline-v6:begin -->
+> **Complément V6.** Voir [qualification d'une capsule autonome](docs/CAPSULE_OFFLINE_RELEASESET_V6.md). Le ReleaseSet et le verdict demeurent distincts du déploiement ; la candidate locale n'est pas encore qualifiée pour le VPS.
+<!-- kx-offline-v6:end -->
+
+
 > **Branch 08 target-system alignment:** see [docs/BRANCH08_STRICT_RELEASE_VERIFICATION.md](docs/BRANCH08_STRICT_RELEASE_VERIFICATION.md) for verified local interoperability tests, explicit authority boundaries, and unresolved deployment gates. This note does not confer release or host permissions.
 
 **Version:** `4.2.5` | **Scope:** Independent functional diagnostics, security qualification and exact release-admission evidence for Konnaxion.

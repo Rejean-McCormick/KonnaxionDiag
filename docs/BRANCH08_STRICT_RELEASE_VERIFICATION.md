@@ -1,5 +1,10 @@
 # Branch 08 — Strict release verification and independent assurance
 
+<!-- kx-offline-v6:begin -->
+> **Complément V6.** Voir [qualification de la capsule autonome](CAPSULE_OFFLINE_RELEASESET_V6.md). Les huit composants, l'indépendance des mesures et les exigences de signature restent obligatoires.
+<!-- kx-offline-v6:end -->
+
+
 **Status:** local verifier source and tests, not host activation or universal security qualification.
 
 ## Implemented
