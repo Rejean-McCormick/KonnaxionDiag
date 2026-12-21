@@ -50,3 +50,7 @@ Qualification n’est ni déploiement ni autorisation d’exécuter; un résulta
 ## EkoH focused local qualification (2026-12-07)
 
 For EkoH regression start with [`EKOH_QUALIFICATION.md`](../EKOH_QUALIFICATION.md), then the host `scripts/Test-EkoH.ps1`, not the ReleaseSet workflow in the historical inventory above. `ekoh-validation` invokes owner-maintained tests; no Git, delivery fingerprint or release authorization. Latest operator run `20261208T005331Z-035c6f17` passed all four levels. No browser or full release qualification inferred.
+
+## Reprise V6.5.1
+
+Le staging V6.4C du 20 décembre 2026 est observé et conserve la candidate originale. Lire [le contrat de préactivation V6.5.1](../PREACTIVATION_OFFLINE_V65.md). L'intégration du producteur et du vérificateur n'est ni une preuve S09 réelle ni une admission ; poursuivre sur main exclusivement après tests, et ne pas modifier le VPS pendant ce jalon.

@@ -331,6 +331,16 @@ def _run_capsule_manager(cfg, report):
         "subject": subject,
         "subject_validation": {"valid": subject_ok, "problems": subject_problems},
     })
+    if cm.get("preactivation_required") is True:
+        from assurance.preactivation import verify_preactivation
+        pre_ok, pre_reason = verify_preactivation(
+            payload, signature_envelope, cfg, target_root)
+        acceptable = acceptable and pre_ok
+        detail["preactivation_validation"] = {"valid": pre_ok, "reason": pre_reason}
+        # Preserve signed original bytes semantically, so ReleaseSet can reverify.
+        if pre_ok:
+            detail["preactivation_payload"] = payload
+            detail["preactivation_signature"] = signature_envelope
     status = detail["status"]
     gate_verdict = "PASS" if acceptable else "FAIL"
     report.add(

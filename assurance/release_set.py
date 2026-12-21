@@ -61,7 +61,7 @@ def git_identity(target: Path) -> dict[str, Any]:
     }
 
 
-def _capsule_subjects(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _capsule_subjects(results: list[dict[str, Any]], *, cfg=None, target_root=None) -> list[dict[str, Any]]:
     subjects: list[dict[str, Any]] = []
     for result in results:
         if result.get("level_id") != "S09":
@@ -70,6 +70,16 @@ def _capsule_subjects(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if finding.get("id") != "capsule.security_gate.evidence":
                 continue
             evidence = finding.get("evidence") if isinstance(finding.get("evidence"), dict) else {}
+            if (cfg or {}).get("capsule_manager", {}).get("preactivation_required") is True:
+                from assurance.preactivation import verify_preactivation
+                if finding.get("verdict") != "PASS":
+                    continue
+                payload = evidence.get("preactivation_payload")
+                signature = evidence.get("preactivation_signature")
+                ok, _ = verify_preactivation(payload, signature, cfg, target_root)
+                if ok:
+                    subjects.append(payload["subject"])
+                continue
             subject = evidence.get("subject")
             if isinstance(subject, dict):
                 subjects.append(subject)
@@ -179,7 +189,7 @@ def build_release_set(*, target_root: Path, results: list[dict[str, Any]], cfg: 
     if require_clean and git.get("worktree_clean") is not True:
         issues.append("ReleaseSet requires a clean Git worktree")
 
-    subjects = _capsule_subjects([r for r in results if r.get("level_id") != "S14"])
+    subjects = _capsule_subjects([r for r in results if r.get("level_id") != "S14"], cfg=cfg, target_root=target_root)
     manifest_digests: list[str] = []
     image_digests: list[str] = []
     for subject in subjects:
@@ -236,6 +246,12 @@ def build_release_set(*, target_root: Path, results: list[dict[str, Any]], cfg: 
             issues.append(f"unknown required ReleaseSet component: {component}")
         elif not present[component]:
             issues.append(f"required ReleaseSet component is missing: {component}")
+
+    if cfg.get("capsule_manager", {}).get("preactivation_required") is True:
+        if len(subjects) != 1:
+            issues.append("exactly one verified preactivation subject is required")
+        elif subjects[0].get("release_identity") != identity:
+            issues.append("signed preactivation identity differs from measured ReleaseSet")
 
     evidence_results = [r for r in results if r.get("level_id") != "S14"]
     release_set = {

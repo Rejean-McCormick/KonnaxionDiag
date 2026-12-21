@@ -37,3 +37,7 @@ Ce complément décrit le périmètre à intégrer et les points d'entrée véri
 ## Politique de révision
 
 La branche propriétaire est main. Les mises à jour documentaires n’altèrent pas la révision KonnaxionDiag enregistrée dans le reçu de construction ; la révision utilisée pour les futures campagnes indépendantes doit être identifiée séparément. Ce pack ne remplit pas encore les chemins de composants ou les clés de confiance et ne modifie aucun vérificateur.
+
+## Reprise V6.5.1
+
+Le staging V6.4C du 20 décembre 2026 est observé et conserve la candidate originale. Lire [le contrat de préactivation V6.5.1](PREACTIVATION_OFFLINE_V65.md). L'intégration du producteur et du vérificateur n'est ni une preuve S09 réelle ni une admission ; poursuivre sur main exclusivement après tests, et ne pas modifier le VPS pendant ce jalon.
