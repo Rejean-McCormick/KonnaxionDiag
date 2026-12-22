@@ -1,5 +1,7 @@
 # Assurance indépendante V6.7 — contrat de GO LIVE
 
+> Historique V6.7. Voir [le guide V6.8](./GO_LIVE_V68_ASSURANCE.md) pour la reprise et le contrat actif.
+
 Le rôle de KonnaxionDiag reste de mesurer, qualifier, corréler et signer; celui du PEP Agent est d'admettre ou refuser la release effectivement mesurée. Ce document s'ajoute aux contrats V6 et V6.5.1. Aucun changement de la définition d'un ReleaseSet complet, de la signature Ed25519 ou des règles des campagnes existantes.
 
 ## Deux niveaux

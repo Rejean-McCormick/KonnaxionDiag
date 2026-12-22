@@ -18,6 +18,10 @@ def verify_reinforced_authorization(verdict: dict[str, Any], *, now: datetime | 
     auth = verdict.get("authorization")
     if not isinstance(auth, dict):
         return False, "missing authorization"
+    if auth.get("policy_version") == "konnaxion-security-policy-v68":
+        lifecycle = verdict.get("qualification_lifecycle")
+        if not isinstance(lifecycle, dict) or lifecycle.get("mode") != "reinforced" or lifecycle.get("reused") != []:
+            return False, "reinforced qualification requires exact fresh evidence"
     try:
         issued = datetime.fromisoformat(str(auth["issued_at"]).replace("Z", "+00:00"))
         current = now or datetime.now(timezone.utc)

@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from assurance.release_set import build_release_set
+from assurance.lifecycle import POLICY_VERSION, qualification_record
+from .assurance import parse_time
 from . import VERSION
 from .assurance import finding_fingerprint, validate_warning_disposition
 from .signing import resolve_private_key, sign_payload
@@ -127,6 +129,16 @@ def build_final_release_verdict(*,campaign:str,run_id:str,target_root:Path,resul
 
     issued=datetime.now(timezone.utc)
     authorization=_authorization(verdict=verdict,release_set_digest=release_set_digest,run_id=run_id,cfg=cfg,issued=issued)
+    qualification = qualification_record(cfg, results)
+    if _policy_version(cfg) == POLICY_VERSION:
+        expiration = parse_time(authorization["expires_at"])
+        deadlines = [parse_time(item.get("valid_until")) for item in qualification["reused"]]
+        if (qualification["mode"] not in ("standard", "reinforced") or
+            (qualification["mode"] == "reinforced" and deadlines) or
+            any(d is None or d <= issued for d in deadlines)):
+            verdict = authorization["verdict"] = "BLOCKED"
+        elif deadlines:
+            authorization["expires_at"] = min(expiration, *deadlines).isoformat()
     payload={
       'schema':'konnaxiondiag.release-verdict.v5','standard':'KonnaxionDiag','standard_version':VERSION,
       'campaign':campaign,'run_id':run_id,'target_repo_root':str(target_root),'created_at':issued.isoformat(),
@@ -138,6 +150,7 @@ def build_final_release_verdict(*,campaign:str,run_id:str,target_root:Path,resul
                   'unresolved_warnings':unresolved,'security_evidence_set_digest':release_set.get('security_evidence_set_digest')},
       'cross_domain_correlation':{'verdict':correlation.get('verdict'),'chains':correlation.get('chains',[])},
       'signature':signature_meta,
+      **({'qualification_lifecycle': qualification} if _policy_version(cfg) == POLICY_VERSION else {}),
       'consumer_contract':{
           'pep':'verify detached Ed25519 signature; require an activation-acceptable verdict; recompute the active ReleaseSet; require active release_set_digest == authorization.subject; verify authorization freshness/policy; fail closed on missing/unknown evidence',
           'release_set_digest':release_set_digest,

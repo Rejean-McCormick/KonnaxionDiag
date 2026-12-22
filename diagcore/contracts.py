@@ -5,6 +5,7 @@ from typing import Any
 
 from assurance.attestation import ATTESTATION_SCHEMA, attestation_purpose, validate_universal_attestation
 from assurance.release_set import validate_release_set
+from assurance.lifecycle import validate_scoped_attestation
 from .assurance import resolve_trusted_public_keys, temporal_attestation_check, verify_signed_attestation
 from .utils import read_json
 
@@ -146,8 +147,8 @@ def evaluate_security_contracts(*,cfg:dict[str,Any],results:list[dict],release_s
         if isinstance(expected_issuers,str):expected_issuers=[expected_issuers]
 
         if payload.get('schema')==ATTESTATION_SCHEMA:
-            ok,detail=validate_universal_attestation(
-                payload,envelope,public_keys=keys,expected_release_set_digest=expected_subject,
+            ok,detail=validate_scoped_attestation(
+                payload,envelope,release_set=release_set,cfg=cfg,public_keys=keys,expected_release_set_digest=expected_subject,
                 expected_evidence_type=f'security.contract.{cid}',expected_issuers=expected_issuers,
                 expected_policy_digest=expected_policy_digest,max_age_seconds=max_age,
                 signature_required=signature_required,

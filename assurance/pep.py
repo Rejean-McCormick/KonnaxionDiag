@@ -211,6 +211,18 @@ def verify_activation_admission(
     if not isinstance(verdict.get("signature"), dict) or verdict["signature"].get("status") != "SIGNED":
         problems.append("signed verdict does not declare a signed release")
     authorization = verdict.get("authorization") if isinstance(verdict.get("authorization"), dict) else {}
+    if expected_policy == "konnaxion-security-policy-v68":
+        lifecycle = verdict.get("qualification_lifecycle")
+        if not isinstance(lifecycle, dict) or lifecycle.get("mode") not in ("standard", "reinforced") or not isinstance(lifecycle.get("reused"), list):
+            problems.append("V6.8 signed qualification lifecycle missing or invalid")
+        else:
+            auth_expires = parse_time(authorization.get("expires_at"))
+            for item in lifecycle["reused"]:
+                valid_until = parse_time(item.get("valid_until")) if isinstance(item, dict) else None
+                if not valid_until or not auth_expires or auth_expires > valid_until:
+                    problems.append("scope evidence deadline does not cover authorization")
+            if lifecycle["mode"] == "reinforced" and lifecycle["reused"]:
+                problems.append("reinforced qualification cannot reuse an equivalent scope")
     contract = verdict.get("consumer_contract") if isinstance(verdict.get("consumer_contract"), dict) else {}
     if verdict.get("run_id") != authorization.get("run_id"):
         problems.append("signed verdict run ID differs from release authorization")

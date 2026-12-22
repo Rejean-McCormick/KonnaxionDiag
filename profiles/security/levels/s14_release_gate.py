@@ -217,6 +217,8 @@ def run(cfg, report):
             "valid_count": contracts_detail.get("valid_count") if isinstance(contracts_detail, dict) else None,
             "failed_count": contracts_detail.get("failed_count") if isinstance(contracts_detail, dict) else None,
             "failed": failed_contracts,
+            "scope_reuse": [item["detail"]["scope_reuse"] for item in contracts_detail.get("evaluated", [])
+                            if item.get("valid") and item.get("detail", {}).get("scope_reuse")],
             "error": contracts_error,
         },
         recommendation="Provide fresh signed SEC-xx attestations in the configured assurance evidence directory; do not downgrade missing evidence to documentation.",

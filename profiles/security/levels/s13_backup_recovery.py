@@ -4,7 +4,8 @@ from pathlib import Path
 from profiles.security.support.remote import run_script, RemoteBlocked
 from diagcore.utils import read_json
 from diagcore.assurance import RESTORE_DRILL_PURPOSE, resolve_trusted_public_keys, temporal_attestation_check, verify_signed_attestation, parse_time
-from assurance.attestation import ATTESTATION_SCHEMA, validate_universal_attestation
+from assurance.attestation import ATTESTATION_SCHEMA
+from assurance.lifecycle import validate_scoped_attestation
 from assurance.release_set import build_release_set
 
 def safe_path(p):
@@ -112,8 +113,8 @@ fi
     if a.get("schema")==ATTESTATION_SCHEMA:
         expected_issuers=recovery_cfg.get("restore_attestation_trusted_issuers",[])
         if isinstance(expected_issuers,str):expected_issuers=[expected_issuers]
-        universal_ok,universal_detail=validate_universal_attestation(
-            a,envelope,public_keys=keys,expected_release_set_digest=expected_release_set_digest,
+        universal_ok,universal_detail=validate_scoped_attestation(
+            a,envelope,release_set=release_set,cfg=cfg,public_keys=keys,expected_release_set_digest=expected_release_set_digest,
             expected_evidence_type="recovery.restore-drill",expected_issuers=expected_issuers,
             expected_policy_digest=str(recovery_cfg.get("restore_attestation_expected_policy_digest","") or "").strip() or None,
             max_age_seconds=max_age_seconds,signature_required=signature_required,
@@ -138,7 +139,7 @@ fi
         if missing_subject:metadata_problems.append("missing subject fields: "+", ".join(missing_subject))
         ok=not missing and not metadata_problems
         report.add("recovery.restore_attestation","FAIL" if not ok else "PASS","recovery",
-                   "Restore-drill attestation is incomplete, stale, release-unbound, or untrusted." if not ok else "Restore drill is signed, fresh, exact-ReleaseSet-bound, and records recovery/trust epochs.",
+                   "Restore-drill attestation is incomplete, stale, release-unbound, or untrusted." if not ok else "Restore drill is signed, fresh, release-bound (exact or explicitly approved equivalent scope), and records recovery/trust epochs.",
                    evidence={"issuer":a.get("issuer"),"operator":operator,"subject":subject,"missing_true_fields":missing,"metadata_problems":metadata_problems,"release_set_digest":expected_release_set_digest,"release_set_problems":release_set_issues,"attestation_verification":universal_detail},
                    recommendation="Produce a fresh konnaxiondiag.attestation.v1 recovery.restore-drill attestation for this exact ReleaseSet and trusted recovery operator." if not ok else None,
                    release_blocker=not ok)
@@ -162,4 +163,3 @@ fi
     report.add("recovery.restore_attestation","FAIL" if not ok else "PASS","recovery",
                "Legacy restore-drill attestation is incomplete, stale, or untrusted." if not ok else "Legacy restore-drill attestation accepted by migration policy.",
                evidence={"subject":subject,"missing_true_fields":missing,"metadata_problems":metadata_problems,"freshness":time_detail,"signature_verification":sig_detail},release_blocker=not ok)
-
