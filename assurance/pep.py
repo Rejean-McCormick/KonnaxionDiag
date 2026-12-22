@@ -7,6 +7,7 @@ from typing import Any, Iterable
 from diagcore.assurance import parse_time
 from diagcore.signing import verify_payload
 from .release_set import validate_release_set
+from . import profile_v69 as v69
 
 
 def verify_release_authorization(
@@ -211,6 +212,9 @@ def verify_activation_admission(
     if not isinstance(verdict.get("signature"), dict) or verdict["signature"].get("status") != "SIGNED":
         problems.append("signed verdict does not declare a signed release")
     authorization = verdict.get("authorization") if isinstance(verdict.get("authorization"), dict) else {}
+    if expected_policy in v69.POLICIES:
+        if not v69.valid_signed_scope(verdict, expected_policy, active_release_set):
+            problems.append("V6.9 signed qualification scope or lifecycle is incomplete/invalid")
     if expected_policy == "konnaxion-security-policy-v68":
         lifecycle = verdict.get("qualification_lifecycle")
         if not isinstance(lifecycle, dict) or lifecycle.get("mode") not in ("standard", "reinforced") or not isinstance(lifecycle.get("reused"), list):

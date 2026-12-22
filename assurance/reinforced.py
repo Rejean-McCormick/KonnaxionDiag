@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from . import profile_v69 as v69
+
 MAX_REINFORCED_AGE_SECONDS = 900
 
 
@@ -18,6 +20,10 @@ def verify_reinforced_authorization(verdict: dict[str, Any], *, now: datetime | 
     auth = verdict.get("authorization")
     if not isinstance(auth, dict):
         return False, "missing authorization"
+    if auth.get("policy_version") in v69.POLICIES:
+        if auth.get("policy_version") != v69.REINFORCED or not v69.valid_signed_scope(
+                verdict, v69.REINFORCED, verdict.get("release_set") or {}):
+            return False, "V6.9 reinforced requires complete exact 53-contract scope"
     if auth.get("policy_version") == "konnaxion-security-policy-v68":
         lifecycle = verdict.get("qualification_lifecycle")
         if not isinstance(lifecycle, dict) or lifecycle.get("mode") != "reinforced" or lifecycle.get("reused") != []:

@@ -6,6 +6,7 @@ from typing import Any
 from assurance.attestation import ATTESTATION_SCHEMA, attestation_purpose, validate_universal_attestation
 from assurance.release_set import validate_release_set
 from assurance.lifecycle import validate_scoped_attestation
+from assurance import profile_v69 as v69
 from .assurance import resolve_trusted_public_keys, temporal_attestation_check, verify_signed_attestation
 from .utils import read_json
 
@@ -57,6 +58,11 @@ def _required_ids(cfg:dict[str,Any],registry:dict[str,Any])->list[str]:
     assurance=cfg.get('security_assurance',{}) if isinstance(cfg.get('security_assurance',{}),dict) else {}
     raw=assurance.get('required_contracts','all')
     known=[str(c.get('id')) for c in registry.get('contracts',[]) if isinstance(c,dict) and c.get('id')]
+    policy=v69.policy_version(cfg)
+    if policy in v69.POLICIES:
+        v69.validate_config(cfg)
+        v69.validate_registry(registry)
+        return sorted(v69.required_ids(policy))
     if raw=='all':return known
     if not isinstance(raw,list):raise ValueError('security_assurance.required_contracts must be "all" or a list')
     requested=[]
@@ -124,7 +130,16 @@ def evaluate_security_contracts(*,cfg:dict[str,Any],results:list[dict],release_s
     expected_subject=str(release_set.get('release_set_digest','')).strip()
     expected_policy_digest=str(assurance.get('expected_policy_digest','') or '').strip() or None
     evaluated=[]
-    for cid in required:
+    policy=v69.policy_version(cfg)
+    scoped=policy in v69.POLICIES
+    # Optional audit evidence, if provided, must not hide a known failure.
+    selected=sorted(by_id) if scoped else required
+    for cid in selected:
+        if scoped and cid not in required and not any(
+            (evidence_dir/name).exists() or (evidence_dir/name).is_symlink()
+            for name in (f'{cid}.json', f'{cid}.json.sig')
+        ):
+            continue
         c=by_id[cid];mode=str(c.get('verification','external_attestation'))
         if mode=='native':
             ok,detail=_native_contract(cid,results=results,release_set=release_set,subject_ok=subject_ok)
@@ -163,7 +178,9 @@ def evaluate_security_contracts(*,cfg:dict[str,Any],results:list[dict],release_s
             ok=False;detail={'problems':['legacy/specialized attestation rejected; universal konnaxiondiag.attestation.v1 required']}
         evaluated.append({'id':cid,'name':c.get('name'),'mode':'external_attestation','valid':ok,'detail':detail})
     failed=[x for x in evaluated if not x.get('valid')]
-    return not failed,{
+    scope=v69.ledger(policy,evaluated,release_set) if scoped else None
+    return not failed and (not scoped or v69.valid_scope(scope,policy,release_set)),{
+        **({'qualification_scope':scope} if scoped else {}),
         'enabled':True,'registry_schema':registry.get('schema'),'required_count':len(required),'valid_count':len(evaluated)-len(failed),
         'failed_count':len(failed),'release_set_digest':expected_subject,'evaluated':evaluated,
     }

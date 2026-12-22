@@ -210,13 +210,16 @@ def run(cfg, report):
         "release.security_assurance_contracts",
         "CONFIG_ERROR" if contracts_error else ("PASS" if contracts_ok else "FAIL"),
         "release_gate",
-        "Senior Security Codex assurance contracts are satisfied." if contracts_ok else
+        ("Versioned release admission scope satisfied; deferred audits are not qualified."
+         if contracts_detail.get("qualification_scope") else
+         "Senior Security Codex assurance contracts are satisfied.") if contracts_ok else
         "One or more Senior Security Codex assurance contracts lack valid release-bound evidence.",
         evidence={
             "required_count": contracts_detail.get("required_count") if isinstance(contracts_detail, dict) else None,
             "valid_count": contracts_detail.get("valid_count") if isinstance(contracts_detail, dict) else None,
             "failed_count": contracts_detail.get("failed_count") if isinstance(contracts_detail, dict) else None,
             "failed": failed_contracts,
+            "qualification_scope": contracts_detail.get("qualification_scope"),
             "scope_reuse": [item["detail"]["scope_reuse"] for item in contracts_detail.get("evaluated", [])
                             if item.get("valid") and item.get("detail", {}).get("scope_reuse")],
             "error": contracts_error,

@@ -8,6 +8,7 @@ from typing import Any
 
 from assurance.release_set import build_release_set
 from assurance.lifecycle import POLICY_VERSION, qualification_record
+from assurance import profile_v69 as v69
 from .assurance import parse_time
 from . import VERSION
 from .assurance import finding_fingerprint, validate_warning_disposition
@@ -130,7 +131,23 @@ def build_final_release_verdict(*,campaign:str,run_id:str,target_root:Path,resul
     issued=datetime.now(timezone.utc)
     authorization=_authorization(verdict=verdict,release_set_digest=release_set_digest,run_id=run_id,cfg=cfg,issued=issued)
     qualification = qualification_record(cfg, results)
-    if _policy_version(cfg) == POLICY_VERSION:
+    policy = _policy_version(cfg)
+    scope = None
+    if policy in v69.POLICIES:
+        findings = [f for f in (s14 or {}).get("findings", [])
+                    if f.get("id") == "release.security_assurance_contracts" and f.get("verdict") == "PASS"]
+        if len(findings) == 1:
+            scope = (findings[0].get("evidence") or {}).get("qualification_scope")
+        try:
+            v69.validate_config(cfg)
+            scoped_ok = v69.valid_signed_scope(
+                {"campaign": campaign, "qualification_scope": scope,
+                 "qualification_lifecycle": qualification}, policy, release_set)
+        except (ValueError, TypeError, AttributeError, KeyError):
+            scoped_ok = False
+        if not scoped_ok:
+            verdict = authorization["verdict"] = "BLOCKED"
+    if policy in (POLICY_VERSION, *v69.POLICIES):
         expiration = parse_time(authorization["expires_at"])
         deadlines = [parse_time(item.get("valid_until")) for item in qualification["reused"]]
         if (qualification["mode"] not in ("standard", "reinforced") or
@@ -150,7 +167,8 @@ def build_final_release_verdict(*,campaign:str,run_id:str,target_root:Path,resul
                   'unresolved_warnings':unresolved,'security_evidence_set_digest':release_set.get('security_evidence_set_digest')},
       'cross_domain_correlation':{'verdict':correlation.get('verdict'),'chains':correlation.get('chains',[])},
       'signature':signature_meta,
-      **({'qualification_lifecycle': qualification} if _policy_version(cfg) == POLICY_VERSION else {}),
+      **({'qualification_lifecycle': qualification} if policy in (POLICY_VERSION, *v69.POLICIES) else {}),
+      **({'qualification_scope': scope} if policy in v69.POLICIES else {}),
       'consumer_contract':{
           'pep':'verify detached Ed25519 signature; require an activation-acceptable verdict; recompute the active ReleaseSet; require active release_set_digest == authorization.subject; verify authorization freshness/policy; fail closed on missing/unknown evidence',
           'release_set_digest':release_set_digest,
