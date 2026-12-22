@@ -33,6 +33,56 @@ _STATUS_TAGS = {
 _DONE = {"PASS", "WARN", "FAIL", "ERROR", "CONFIG_ERROR", "INFRA_ERROR", "BLOCKED", "SKIP"}
 
 
+def _wormhole_button(parent):
+    """Open the ecosystem navigator without sending diagnostic data."""
+    import webbrowser
+    from tkinter import PhotoImage, TclError
+
+    def open_wormhole():
+        url = "http://127.0.0.1:47653/"
+        try:
+            if webbrowser.open_new_tab(url):
+                return
+        except (OSError, webbrowser.Error):
+            pass
+        messagebox.showerror("Wormhole", f"Aucun navigateur ne s’est ouvert. Ouvrez cette adresse manuellement.\n{url}", parent=parent)
+
+    button = ttk.Button(
+        parent, text="Ouvrir Wormhole", command=open_wormhole,
+        takefocus=True, cursor="hand2", padding=(6, 3),
+    )
+    # Embedded UCKK symbol keeps the launcher independent of the working directory.
+    symbol = (
+        "iVBORw0KGgoAAAANSUhEUgAAAC4AAAAUCAYAAADyWA/8AAACzElEQVR42s2Vz29UVRTHP+f2DVjeKB"
+        "0C2GjKtKhhgfwHEDYQ48YFhEQ3NISZYdoGEkBDAsGEGNKFhQKhM51OgSUrt7pz2YVxJRsSjSLFVI2G"
+        "TtB5tDPvfllMUeOP0Jl5JZ7kJu/lvu/7fu55552DJFa7Bo7li9li/mA7mmetVwqFzdli7mK7OkcbIa"
+        "c5UHl7Pv8yCUXQ4y9JpNrVtQU+X6p+Jfg0DjSTBPTAaGEvcDBlwcSaggN4gnNg+7KjuUPdQL9x4sR6"
+        "J00LK39TLv+85uDz5fIPmF1FVnp9ZGRrp+CNRnQe2BY0NNGJ3nUi6l2Kx4G4SfNKJ/rto0d3CN6XWe"
+        "nbavWn5wZ+98aNR8guCt4bLOYPtKO1CxdcjM0C3sV2udMv5joVbpFNg76WMTWQy21arW7bj/N5ZLsF"
+        "pXuVysJzB/+yUmkgOwv0u9TqMjc0dqQfbByoB00+7ubndt2I71dmPwHmgOHB0cLbz5wDvmcSyHRT24"
+        "mAS5JHJ1cuq0Mnj/T9Z4mMFN4S9i7w2zr1dJXtrsFb7XH2C8Ft4FW/FIz/66A5darX0BSAYLKTvp04"
+        "OIBvcgaoI45li/n9/zCJHn0IvIZYNEtNJuGZCPiDavWBwRXAMM1sHRtL/1kiuTeB0wAyJr4vlR7+b8"
+        "AB6m7dOLAANtgbL3/0tGcbNg2kgF82LPtrSfmZpKTeRXakkAfNAN6c7ZH3u2iBY9IH96ZnJ5LySizj"
+        "APd/XbwJ3AGcPJ+BXV/ZWog3vDSVpFfXGe8/fDhMh2HYsOU0uAziODD8t8c+l/wZC3oifBzB+ocuiq"
+        "Lvbt163DH40NjRrG/aTjmFYBlJoTMXyvs05vqQQhmhwYvARiAt/rjvA6ybUQAsAnUgAmqt7mQRRg1U"
+        "x4jwqpnZ7xiPBTVJc0HcZBjjHdTyNwxJYLa0IvwrWQ2oGWscJgdkgAwCzNDTY7YYX3gCgF2RFDNsRC"
+        "4AAAAASUVORK5CYII="
+    )
+    try:
+        button.wormhole_logo = PhotoImage(master=button, data=symbol)
+    except TclError:
+        button.configure(text="kOA · Ouvrir Wormhole")
+    else:
+        button.configure(image=button.wormhole_logo, compound="left")
+
+    def on_return(_event):
+        button.invoke()
+        return "break"
+
+    button.bind("<Return>", on_return)
+    return button
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -80,6 +130,7 @@ class App(tk.Tk):
     def _build_header(self):
         header = ttk.Frame(self, padding=(14, 10, 14, 8))
         header.pack(fill="x")
+        _wormhole_button(header).pack(side="left", padx=(0, 10))
         title = ttk.Frame(header)
         title.pack(side="left", fill="x", expand=True)
         ttk.Label(title, text=f"KonnaxionDiag  {VERSION}", style="Header.TLabel").pack(anchor="w")
