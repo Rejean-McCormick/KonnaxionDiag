@@ -176,7 +176,79 @@ def reviewed_evidence(review, *, contract, release_digest, policy_digest, direct
         need(path.is_file() and not path.is_symlink() and path.resolve().parent==directory
              and 0<path.stat().st_size<=LIMIT and file_hash(path)==ref["sha256"], "audit evidence missing or changed")
         # Do not accept review template, prior attestation or requester report as its own evidence.
-        need(not name.startswith(("review-template","qualification-required","qualification-context","scope-plan","contract-review")),
+        need(not name.startswith(("review-template","qualification-required","qualification-context","scope-plan","contract-review","collection-","technical-audit")),
              "review/request is not evidence")
         seen.add(name)
     return {"review":review,"artifacts":refs}
+
+
+# V6.10.1: reuse an already decrypt-verified immutable offsite receipt. Never
+# represent a new decryption as performed, and never silently renew its date.
+def reuse_verified_offsite(receipt, backup, inventory, encrypted, *,
+                            expected_ciphertext, expected_inventory, expected_verified_at):
+    encrypted = Path(encrypted)
+    sidecar = encrypted.with_suffix(".inventory.json")
+    need(receipt.get("schema") == "kx.offsite-recovery.v610"
+         and receipt.get("verified") is True and receipt.get("backup_id") == backup["backup_id"]
+         and receipt.get("ciphertext_sha256") == expected_ciphertext
+         and receipt.get("inventory_sha256") == expected_inventory == digest(canonical(inventory))
+         and receipt.get("verified_at") == expected_verified_at,
+         "prior offsite verification does not match")
+    need(encrypted.is_file() and not encrypted.is_symlink()
+         and sidecar.is_file() and not sidecar.is_symlink()
+         and Path(receipt["file"]).resolve() == encrypted.resolve()
+         and Path(receipt["inventory_file"]).resolve() == sidecar.resolve()
+         and 0 < encrypted.stat().st_size <= LIMIT+128
+         and file_hash(encrypted) == expected_ciphertext, "encrypted backup missing or changed")
+    need(json.loads(sidecar.read_text(encoding="utf-8-sig")) == {
+        "schema":"kx.offsite-inventory.v610", "backup_id":backup["backup_id"], "inventory":inventory,
+        "ciphertext_sha256":expected_ciphertext}, "offsite inventory changed")
+    return receipt
+
+
+# Collection is not attestation. The exact contract comes from the live pinned registry.
+REVIEW_HINTS = {
+    "SEC-01": (("identity","principal","auth","token"), "Verify identity namespaces, mapping and cross-identity negative cases."),
+    "SEC-06": (("admission","pep","authorization","gate"), "Review every receiver-side trust boundary; confirm no sender-controlled authorization."),
+    "SEC-07": (("admission","pep","policy","gate"), "Review independent decision/enforcement roles and explicit failure boundaries."),
+    "SEC-08": (("action","allowlist","restore","bootstrap","permit"), "Audit actual privileged operation schemas, allowlists and arbitrary execution paths."),
+    "SEC-10": (("auth","permission","tenant","object"), "Exercise object/property/function authorization with different actual principals."),
+    "SEC-18": (("tenant","isolation","scope","world"), "Exercise two tenants across API, DB, cache, workers, storage and logs; a restore sandbox is not tenant qualification."),
+    "SEC-20": (("key","signature","attestation","trust"), "Review key custody, purpose, rotation and revocation; distinct public fingerprints alone are partial evidence."),
+    "SEC-23": (("signature","signing","purpose","attestation"), "Review signed preimage/domain boundaries and crypto migration/negative vectors."),
+    "SEC-26": (("release","signature","source","qualification"), "Review who can change trusted source, build definitions and CI; tested main commits do not prove access governance."),
+    "SEC-27": (("manifest","signature","provenance","release_set","offline"), "Independently verify builder provenance and source/artifact linkage, not just component hashes."),
+    "SEC-32": (("release","policy","gate","preactivation","qualification"), "Review actual security delta, impacted controls and required tests for this exact ReleaseSet."),
+    "SEC-42": (("denied","blocking","fail","invalid","admission","permit"), "Review fail-closed authorization transitions and continued service on evidence failure."),
+    "SEC-47": (("actions","allowlist","permit","agent","policy"), "Review agent tool capability boundaries and effective authority; test denied out-of-scope actions."),
+    "SEC-51": (("confirm","approval","attestation","admission","qualification"), "Review explicit human approval identity, exact subject, freshness, anti-replay and recorded outcome."),
+}
+
+
+def collect_review_material(rows, required, receipt, facts, refs):
+    from xml.etree import ElementTree
+    campaigns = {}
+    for repo, report in receipt["tests"].items():
+        path = Path(report["junitxml"])
+        need(path.is_file() and not path.is_symlink() and file_hash(path) == report["sha256"], "test report changed")
+        xml = ElementTree.parse(path).getroot()
+        cases = list(xml.iter("testcase"))
+        need(len(cases) == report["tests"] and len(cases) > 0
+             and all(not any(case.find(x) is not None for x in ("failure","error","skipped")) for case in cases),
+             "test evidence incomplete")
+        campaigns[repo] = {"commit":receipt["heads"][repo], "report_sha256":report["sha256"],
+                           "cases":[case.get("classname","")+"::"+case.get("name","") for case in cases]}
+    out = []
+    for cid in required:
+        keywords, limitation = REVIEW_HINTS.get(cid, ((), "Contract-specific substantive evidence and independent review still required."))
+        row = rows[cid]
+        tests = {repo:[case for case in v["cases"] if any(k in case.lower() for k in keywords)]
+                 for repo,v in campaigns.items()}
+        out.append({"contract_id":cid, "name":row["name"], "control_intent":row["primary_failure_prevented"],
+                    "authority_group":row["authority_group"],"decision":"NOT_ASSESSED",
+                    "related_passed_tests":tests,
+                    "source_references":{repo:v["references"].get(cid,[]) for repo,v in refs.items()},
+                    "review_needed":limitation})
+    return {"schema":"kx.technical-review-collection.v6101","status":"COLLECTION_ONLY_NOT_ATTESTATION",
+            "release_set_digest":facts["release_set_digest"],"policy_digest":facts["policy_digest"],
+            "measurements":facts,"campaigns":campaigns,"contracts":out}
