@@ -1,6 +1,8 @@
 from __future__ import annotations
 import re
 from profiles.security.support.remote import run_script, RemoteBlocked
+from assurance.host_guard_v681 import BACKEND, verify_pair
+import ipaddress
 
 SCRIPT = r'''
 set +e
@@ -48,7 +50,74 @@ def extract_ports(text):
             rows.append({"local":local,"port":int(m.group(1)),"public_bind":public_binding(local)})
     return rows
 
+GUARD_SCRIPT = r'''
+set -eu
+export LC_ALL=C
+echo "__SS__"
+ss -H -lnt
+echo "__UFW__"
+echo "__V4_VERSION__"
+/usr/sbin/iptables --version
+echo "__V4__"
+/usr/sbin/iptables -w 5 -t filter -S
+echo "__V6_VERSION__"
+/usr/sbin/ip6tables --version
+echo "__V6__"
+/usr/sbin/ip6tables -w 5 -t filter -S
+echo "__END__"
+'''
+
+def strict_public_binding(local):
+    try:
+        addr = local.rsplit(":", 1)[0].strip("[]").split("%",1)[0]
+        if addr == "*":
+            return True
+        return not ipaddress.ip_address(addr).is_loopback
+    except ValueError:
+        return True
+
+def guard_result(text):
+    try:
+        parts = text.split("__V4_VERSION__\n",1)[1]
+        v4ver, parts = parts.split("__V4__\n",1)
+        v4, parts = parts.split("__V6_VERSION__\n",1)
+        v6ver, parts = parts.split("__V6__\n",1)
+        v6, end = parts.split("__END__",1)
+        if "(nf_tables)" not in v4ver or "(nf_tables)" not in v6ver or end.strip():
+            return False, {"reason":"iptables-nft backend not confirmed"}
+        return verify_pair(v4,v6)
+    except (IndexError,ValueError):
+        return False, {"reason":"incomplete live firewall evidence"}
+
+def run_guard(cfg,report):
+    try:
+        r=run_script(cfg,GUARD_SCRIPT,privileged=True,timeout_seconds=75)
+    except RemoteBlocked as e:
+        report.add("network.host_guard","BLOCKED","firewall",str(e))
+        return
+    if r["exit_code"] != 0:
+        report.add("network.host_guard","INFRA_ERROR","firewall","Live IPv4/IPv6 collection failed.")
+        return
+    out=r["stdout_tail"]
+    rows=extract_ports(out)
+    forbidden=set(int(x) for x in cfg.get("remote",{}).get("forbidden_public_ports",[]))
+    bad=[x for x in rows if strict_public_binding(x["local"]) and x["port"] in forbidden]
+    report.add("network.forbidden_public_bindings","FAIL" if bad else "PASS","network",
+               "Forbidden internal public listeners found." if bad else "No configured forbidden internal listener found.",
+               evidence=bad or {"listener_count":len(rows)})
+    ok,detail=guard_result(out)
+    report.add("network.host_guard","PASS" if ok else "FAIL","firewall",
+               "Exact IPv4 and IPv6 dedicated INPUT guard measured; final DROP." if ok else "Host INPUT guard missing, altered or not proven.",
+               evidence=detail, recommendation=None if ok else "Restore the independently reviewed host guard; never infer protection from Docker FORWARD.")
+    report.metrics["listeners"]=rows
+
 def run(cfg,report):
+    backend=cfg.get("remote",{}).get("firewall_backend","ufw")
+    if backend==BACKEND:
+        return run_guard(cfg,report)
+    if backend!="ufw":
+        report.add("network.firewall.backend","CONFIG_ERROR","firewall","Unknown explicit firewall backend.")
+        return
     try:
         r=run_script(cfg,SCRIPT,privileged=True,timeout_seconds=75)
     except RemoteBlocked as e:
