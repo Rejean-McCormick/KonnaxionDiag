@@ -1,0 +1,31 @@
+"""Additional requirements for an already cryptographically verified authorization.
+
+This module never admits a release and cannot downgrade a denied verdict.
+The Agent calls it ONLY after the independent strict PEP returns success.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
+MAX_REINFORCED_AGE_SECONDS = 900
+
+
+def verify_reinforced_authorization(verdict: dict[str, Any], *, now: datetime | None = None) -> tuple[bool, str]:
+    """Demand a fresh full release-all campaign on the already verified subject."""
+    if verdict.get("campaign") != "release-all" or verdict.get("verdict") != "PASS":
+        return False, "reinforced qualification requires a release-all PASS"
+    auth = verdict.get("authorization")
+    if not isinstance(auth, dict):
+        return False, "missing authorization"
+    try:
+        issued = datetime.fromisoformat(str(auth["issued_at"]).replace("Z", "+00:00"))
+        current = now or datetime.now(timezone.utc)
+        if issued.tzinfo is None or current.tzinfo is None:
+            raise ValueError("timezone required")
+        age = (current - issued).total_seconds()
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return False, "invalid authorization timestamp"
+    if not 0 <= age <= MAX_REINFORCED_AGE_SECONDS:
+        return False, "reinforced qualification requires a fresh signed release-all (15 min)"
+    return True, "fresh full qualification"

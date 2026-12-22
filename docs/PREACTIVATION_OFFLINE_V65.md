@@ -1,3 +1,5 @@
+> **V6.7 — référence opératoire actuelle :** [guide V6.7](GO_LIVE_V67_ASSURANCE.md). Les jalons, rapports et procédures précédents restent historiques; ne pas les prendre pour une admission de production.
+
 # V6.5.1 — preuve S09 de preactivation autonome
 
 Ce jalon ajoute un mode strict explicite sans modifier le chemin historique. Configurer `capsule_manager.preactivation_required: true`, `instance_id`, `preactivation_capsule_id`, `preactivation_image_identity_kind`, `security_gate_trusted_public_keys` (cle PUBLIQUE Gate approuvee), integration et signature obligatoires, SSH verifie. Les chemins distants du Gate/signature doivent cibler le nouveau repertoire preactivation specifique a la candidate, pas l'ancien Gate de production. Ne pas changer les valeurs par defaut pour faire passer un ancien rapport.

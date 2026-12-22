@@ -1,3 +1,5 @@
+> **V6.7 — référence opératoire actuelle :** [guide V6.7](GO_LIVE_V67_ASSURANCE.md). Les jalons, rapports et procédures précédents restent historiques; ne pas les prendre pour une admission de production.
+
 
 # KonnaxionDiag 4.2.5 — qualification d'une capsule autonome V6
 
