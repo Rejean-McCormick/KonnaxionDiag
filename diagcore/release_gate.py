@@ -150,7 +150,7 @@ def build_final_release_verdict(*,campaign:str,run_id:str,target_root:Path,resul
     if policy in (POLICY_VERSION, *v69.POLICIES):
         expiration = parse_time(authorization["expires_at"])
         deadlines = [parse_time(item.get("valid_until")) for item in qualification["reused"]]
-        if (qualification["mode"] not in ("standard", "reinforced") or
+        if (qualification["mode"] not in (("standard", "reinforced", "development") if policy == v69.DEVELOPMENT else ("standard", "reinforced")) or
             (qualification["mode"] == "reinforced" and deadlines) or
             any(d is None or d <= issued for d in deadlines)):
             verdict = authorization["verdict"] = "BLOCKED"

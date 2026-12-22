@@ -1,7 +1,8 @@
 """Versioned, fixed admission scope. Deferred audit is never a positive proof."""
 STANDARD = "konnaxion-security-policy-v69-standard-compose"
 REINFORCED = "konnaxion-security-policy-v69-reinforced"
-POLICIES = (STANDARD, REINFORCED)
+DEVELOPMENT = "konnaxion-security-policy-v611-development-compose"
+POLICIES = (STANDARD, REINFORCED, DEVELOPMENT)
 ALL = frozenset(f"SEC-{n:02d}" for n in range(1, 54))
 NATIVE = frozenset(("SEC-29", "SEC-33", "SEC-43"))
 # Public, multi-tenant Compose; include authority, privilege, software supply
@@ -16,6 +17,8 @@ def policy_version(cfg):
 
 
 def required_ids(policy):
+    if policy == DEVELOPMENT:
+        return NATIVE
     if policy == STANDARD:
         return NATIVE | CRITICAL
     if policy == REINFORCED:
@@ -25,7 +28,7 @@ def required_ids(policy):
 
 def mode(policy):
     required_ids(policy)
-    return "standard" if policy == STANDARD else "reinforced"
+    return {STANDARD: "standard", REINFORCED: "reinforced", DEVELOPMENT: "development"}[policy]
 
 
 def validate_registry(registry):
@@ -81,7 +84,8 @@ def validate_config(cfg):
 def plan(policy):
     required = required_ids(policy)
     return {"policy_version": policy, "mode": mode(policy),
-            "required_ids": sorted(required), "audit_ids": sorted(ALL - required)}
+            "required_ids": sorted(required), "audit_ids": sorted(ALL - required),
+            **({"qualification_level": "development-not-standard"} if policy == DEVELOPMENT else {})}
 
 
 def ledger(policy, evaluated, release_set):
