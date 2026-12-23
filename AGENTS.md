@@ -46,3 +46,7 @@ Lire [le contrat ReleaseSet](docs/CAPSULE_OFFLINE_RELEASESET_V6.md) avant de mod
 ## Reprise V6.11.4
 
 Lire [GO_LIVE_V6114_LOCAL_QUALIFICATION.md](docs/GO_LIVE_V6114_LOCAL_QUALIFICATION.md) avant de modifier une candidate préparée. Les preuves signées et la politique PEP ne sont pas des paramètres de débogage.
+
+## V6.11.5 — Worlds et qualification native
+
+Lire [le contrat de qualification Worlds](docs/GO_LIVE_V6115_WORLDS.md). Distinguer les tests du moteur autonome de l’intégration métier dans Konnaxion. Ne pas neutraliser une erreur de test ou de nettoyage et ne jamais appliquer de cascade à une base réelle.

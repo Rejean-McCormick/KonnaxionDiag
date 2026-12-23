@@ -199,6 +199,14 @@ def _pytest_isolated_command(config: AppConfig, command, *, finding_id: str, pro
         and project_root.resolve(strict=False) != worlds_backend.resolve(strict=False)
     ):
         result.extend(['--extra-pythonpath', str(worlds_backend)])
+    if (worlds_cfg.get("host_integration_in_disposable_lab") is True
+            and finding_id in {"kx.worlds.backend-tests", "kx.worlds.deep-isolation"}):
+        host_backend = paths.get("backend")
+        if (worlds_backend is None or host_backend is None
+                or project_root.resolve() != worlds_backend.resolve()
+                or settings_module != "worlds_config.settings"):
+            raise ValueError("Unexpected Worlds integration context")
+        result.extend(["--worlds-host-root", str(host_backend.resolve())])
     section = kx_config(config)
     admin_host = str(section.get('test_db_admin_host', '') or '').strip()
     if admin_host:

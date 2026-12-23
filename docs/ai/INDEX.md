@@ -64,3 +64,7 @@ Le staging V6.4C du 20 décembre 2026 est observé et conserve la candidate orig
 - [V6.11.3 — reprise locale et admission native](../GO_LIVE_V6113_RESUME.md) : conserver les acquis et les preuves existantes.
 
 - [V6.11.4 — qualification locale et reprise native](../GO_LIVE_V6114_LOCAL_QUALIFICATION.md) : fixtures test-only, CommonJS, mode Next de production, journaux, archivage et arrêt précoce.
+
+## V6.11.5 — Worlds et qualification native
+
+Lire [le contrat de qualification Worlds](../GO_LIVE_V6115_WORLDS.md). Distinguer les tests du moteur autonome de l’intégration métier dans Konnaxion. Ne pas neutraliser une erreur de test ou de nettoyage et ne jamais appliquer de cascade à une base réelle.

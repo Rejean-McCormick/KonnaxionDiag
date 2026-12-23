@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -17,6 +19,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--project-root", default="")
     parser.add_argument("--basetemp", default="")
     parser.add_argument("--extra-pythonpath", action="append", default=[])
+    parser.add_argument("--worlds-host-root", default="")
+    parser.add_argument("--worlds-integration-flush", action="store_true")
     parser.add_argument("pytest_args", nargs=argparse.REMAINDER)
     return parser
 
@@ -136,8 +140,94 @@ def _activate_project_root(value: str, extra_pythonpaths: list[str] | None = Non
     return project_root
 
 
+# Only the two existing native Worlds probes use this split. No other tests
+# change settings, and no failing/omitted child can become a PASS.
+WORLDS_TESTS = "konnaxion/worlds/tests"
+ISOLATION = WORLDS_TESTS + "/test_multiworld_isolation.py"
+
+
+def _split_worlds_tests(values):
+    args = _normalize_pytest_args(values)
+    full = [WORLDS_TESTS, "-q"]
+    deep = [ISOLATION, WORLDS_TESTS + "/test_universes.py",
+            WORLDS_TESTS + "/test_strict_routing.py", "-q"]
+    if args == full:
+        return [*full, "--ignore=" + ISOLATION]
+    if args == deep:
+        return deep[1:]
+    raise RuntimeError("Unexpected Worlds test selection; no tests silently omitted")
+
+
+def _check_local_lab(database, db_name, expected_port):
+    # The launcher creates a disposable PostgreSQL container on loopback.
+    # No cascade on a generic database, production alias or reused DB.
+    if not (re.fullmatch(r"test_kx_lud_[0-9a-f]{16}(?:_host)?", db_name)
+            and database.get("ENGINE") == "django.db.backends.postgresql"
+            and database.get("NAME") == "konnaxion"
+            and database.get("HOST") == "127.0.0.1"
+            and str(database.get("PORT")) == expected_port
+            and expected_port.isdecimal() and 1024 <= int(expected_port) <= 65535):
+        raise RuntimeError("Worlds integration requires the disposable local DB")
+
+
+def _enable_worlds_test_flush(connection, db_name, port):
+    original = connection.ops.sql_flush
+
+    def sql_flush(style, tables, *, reset_sequences=False, allow_cascade=False):
+        cfg = connection.settings_dict
+        if not (connection.vendor == "postgresql" and cfg.get("NAME") == db_name
+                and cfg.get("HOST") == "127.0.0.1" and str(cfg.get("PORT")) == port):
+            raise RuntimeError("Refusing cascade outside the dedicated test DB")
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT current_database()")
+            if cursor.fetchone() != (db_name,):
+                raise RuntimeError("Unexpected actual database during test flush")
+        return original(style, tables, reset_sequences=reset_sequences, allow_cascade=True)
+
+    connection.ops.sql_flush = sql_flush
+
+
+def _run_worlds_split(args):
+    engine = Path(args.project_root).resolve()
+    host = Path(args.worlds_host_root).resolve()
+    if (args.settings != "worlds_config.settings"
+            or args.admin_host != "127.0.0.1" or not args.basetemp
+            or not (engine / ISOLATION).is_file()
+            or not (host / "config/settings/test.py").is_file()):
+        raise RuntimeError("Invalid Worlds split context")
+    # Verify the local lab connection before either child can open a DB.
+    from urllib.parse import urlsplit
+    raw = urlsplit(os.environ.get("DATABASE_URL", ""))
+    port = os.environ.get("KX_DIAG_LOCAL_PG_PORT", "")
+    if (raw.scheme not in ("postgresql", "postgres") or raw.hostname != "127.0.0.1"
+            or raw.path != "/konnaxion" or str(raw.port) != port):
+        raise RuntimeError("Missing disposable lab connection")
+    _check_local_lab({"ENGINE":"django.db.backends.postgresql", "NAME":"konnaxion",
+                      "HOST":raw.hostname, "PORT":raw.port}, args.db_name, port)
+    standalone = _split_worlds_tests(args.pytest_args)
+    entry = [sys.executable, "-B", str(Path(__file__).resolve())]
+    shared = ["--admin-host", args.admin_host]
+    print("WORLDS: standalone engine tests", flush=True)
+    code = subprocess.run([*entry, *shared, "--db-name", args.db_name,
+                          "--settings", "worlds_config.settings", "--project-root", str(engine),
+                          "--basetemp", args.basetemp, "--", *standalone],
+                          cwd=engine, check=False).returncode
+    if code:
+        return code
+    print("WORLDS: host-domain Alpha/Beta integration test", flush=True)
+    return subprocess.run([*entry, *shared, "--db-name", args.db_name + "_host",
+                           "--settings", "config.settings.test", "--project-root", str(host),
+                           "--extra-pythonpath", str(engine), "--basetemp", args.basetemp + "-host",
+                           "--worlds-integration-flush", "--", str(engine / ISOLATION), "-q"],
+                           cwd=host, check=False).returncode
+
+
 def main() -> int:
     args = _parser().parse_args()
+    if args.worlds_host_root:
+        if args.worlds_integration_flush:
+            raise RuntimeError("Conflicting Worlds modes")
+        return _run_worlds_split(args)
     pytest_args = _normalize_pytest_args(args.pytest_args)
     _activate_project_root(args.project_root, args.extra_pythonpath)
 
@@ -149,6 +239,15 @@ def main() -> int:
 
     database = dict(settings.DATABASES["default"])
     database["OPTIONS"] = dict(database.get("OPTIONS", {}))
+    if args.worlds_integration_flush:
+        port = os.environ.get("KX_DIAG_LOCAL_PG_PORT", "")
+        if (args.settings != "config.settings.test" or args.admin_host != "127.0.0.1"
+                or len(args.extra_pythonpath) != 1
+                or pytest_args != [str(Path(args.extra_pythonpath[0]).resolve() / ISOLATION), "-q"]
+                or set(settings.DATABASES) != {"default"} or not args.db_name.endswith("_host")):
+            raise RuntimeError("Unexpected integration cleanup scope")
+        _check_local_lab(database, args.db_name, port)
+        _enable_worlds_test_flush(connections["default"], args.db_name, port)
 
     # Remove a database left behind by an interrupted run that reused the same
     # run/probe identifier. This is expected to be a no-op normally.
@@ -213,7 +312,7 @@ def main() -> int:
             file=sys.stderr,
         )
 
-    return pytest_code
+    return 1 if args.worlds_integration_flush and cleanup_error is not None else pytest_code
 
 
 if __name__ == "__main__":
