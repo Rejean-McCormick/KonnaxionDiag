@@ -42,3 +42,7 @@ Lire [le contrat ReleaseSet](docs/CAPSULE_OFFLINE_RELEASESET_V6.md) avant de mod
 **Politique Git du propriétaire :** travailler directement sur main, sans créer de branche secondaire d’initiative IA. Vérifier état propre, origine et provenance avant les changements. Ne pas réécrire les commits historiques utilisés dans les reçus de release.
 
 > **V6.11.1 — diagnostic et qualification offline :** lire [guide de reprise](docs/GO_LIVE_V6111_DIAGNOSTIC.md). Préparer l'environnement épinglé avant release-all, préserver les sorties générées à chaque niveau et lire les métadonnées des sauvegardes sous le contexte d'audit prévu. Ne pas réexécuter S13 ni assimiler l'ancien runtime à la candidate. Aucun relâchement du PEP.
+
+## Reprise V6.11.4
+
+Lire [GO_LIVE_V6114_LOCAL_QUALIFICATION.md](docs/GO_LIVE_V6114_LOCAL_QUALIFICATION.md) avant de modifier une candidate préparée. Les preuves signées et la politique PEP ne sont pas des paramètres de débogage.

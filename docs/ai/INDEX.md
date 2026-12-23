@@ -62,3 +62,5 @@ Le staging V6.4C du 20 décembre 2026 est observé et conserve la candidate orig
 > **V6.11.1 — diagnostic et qualification offline :** lire [guide de reprise](../GO_LIVE_V6111_DIAGNOSTIC.md). Préparer l'environnement épinglé avant release-all, préserver les sorties générées à chaque niveau et lire les métadonnées des sauvegardes sous le contexte d'audit prévu. Ne pas réexécuter S13 ni assimiler l'ancien runtime à la candidate. Aucun relâchement du PEP.
 
 - [V6.11.3 — reprise locale et admission native](../GO_LIVE_V6113_RESUME.md) : conserver les acquis et les preuves existantes.
+
+- [V6.11.4 — qualification locale et reprise native](../GO_LIVE_V6114_LOCAL_QUALIFICATION.md) : fixtures test-only, CommonJS, mode Next de production, journaux, archivage et arrêt précoce.

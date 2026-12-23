@@ -226,6 +226,24 @@ def _pytest_probe_with_clean_db_retry(
     entirely, assigns a unique DB to each campaign probe, and delegates
     pre/post cleanup to the isolated pytest wrapper.
     """
+    # Test-only seed packs for the installed Worlds engine. Never replace
+    # the canonical runtime universe root or accept an arbitrary fixture path.
+    fixture_root = kx_config(config).get("worlds", {}).get("test_seed_root")
+    if fixture_root and finding_id in {"kx.worlds.backend-tests", "kx.worlds.deep-isolation"}:
+        import copy
+        paths = target_paths(config)
+        engine = paths.get("worlds_backend")
+        if engine is None or cwd.resolve() != engine.resolve():
+            raise ValueError("Worlds test fixture configured outside engine test cwd")
+        seed = Path(fixture_root).resolve()
+        if seed != (engine / "seed-data/worlds").resolve() or not all(
+            (seed / name / "world.yaml").is_file() for name in ("demo-alpha", "demo-beta")
+        ):
+            raise ValueError("Worlds pinned legacy test fixtures missing")
+        data = copy.deepcopy(config.data)
+        data.setdefault("env", {}).update(KONNAXION_WORLD_SEED_ROOT=str(seed),
+                                          KONNAXION_UNIVERSE_SEED_ROOT=str(seed))
+        config = AppConfig(data, config.diagnostics_root_path)
     isolated = _pytest_isolated_command(config, command, finding_id=finding_id, project_root=cwd)
     if isolated is not None:
         isolated_command, db_name = isolated
@@ -467,10 +485,7 @@ def _capture_eslint_report(
             pass
 
     report_cmd = [
-        "pnpm",
-        "exec",
-        "eslint",
-        ".",
+        *(command_value(config, "frontend_lint") or ["pnpm", "exec", "eslint", "."]),
         "--format",
         "json",
         "--output-file",
@@ -745,6 +760,10 @@ def contracts(config: AppConfig, level_id: str, level_name: str) -> LevelResult:
     findings.append(Finding("kx.contract.double-api", FAIL if audit["double_api"] else PASS, f"Double /api prefix: {len(audit['double_api'])}", "contract", evidence=str(audit["double_api"][:20])))
     findings.append(Finding("kx.contract.forbidden-namespaces", FAIL if audit["forbidden"] else PASS, f"Forbidden legacy API calls: {len(audit['forbidden'])}", "contract", evidence=str(audit["forbidden"][:30])))
     findings.append(Finding("kx.contract.csrf-risk", WARN if audit["csrf_risk_files"] else PASS, f"Mutation files requiring CSRF review: {len(audit['csrf_risk_files'])}", "auth", evidence=str(audit["csrf_risk_files"][:30]), recommendation="Review raw mutation fetches. Calls through apiFetch/apiPost/apiPut/apiPatch/apiDelete or services/_request are treated as CSRF-aware." if audit["csrf_risk_files"] else None))
+    if audit.get("csrf_reviewed_files"):
+        findings.append(Finding("kx.contract.csrf-reviewed-exact", PASS,
+            "Content-bound source review identifies non-network operations or the verified CSRF client.",
+            "auth", evidence=str(audit["csrf_reviewed_files"])))
     findings.append(Finding("kx.contract.unmapped", WARN if audit["unmapped"] else PASS, f"Frontend endpoints not mapped to discovered backend prefixes: {len(audit['unmapped'])}", "contract", evidence=str(audit["unmapped"][:40])))
 
     worlds = _worlds_report(config)
@@ -827,7 +846,7 @@ def contracts(config: AppConfig, level_id: str, level_name: str) -> LevelResult:
 
 
 
-def _start_runtime_process(command: list[str] | None, cwd: Path, env: dict[str, str]) -> subprocess.Popen[str] | None:
+def _start_runtime_process(command: list[str] | None, cwd: Path, env: dict[str, str], *, log_path: Path | None = None) -> subprocess.Popen[str] | None:
     if not command or not cwd.is_dir():
         return None
     args = resolve_command(command, cwd=cwd)
@@ -844,6 +863,11 @@ def _start_runtime_process(command: list[str] | None, cwd: Path, env: dict[str, 
         kwargs.update(hidden_process_kwargs(new_process_group=True))
     else:
         kwargs["start_new_session"] = True
+    if log_path is not None:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("xb") as output:
+            kwargs["stdout"] = output
+            return subprocess.Popen(args, **kwargs)
     return subprocess.Popen(args, **kwargs)
 
 
@@ -928,9 +952,14 @@ def runtime_smoke(config: AppConfig, level_id: str, level_name: str) -> LevelRes
                 not result.ok and ":21130" in url
                 for url, result in initial.items()
             )
-            backend_proc = _start_runtime_process(backend_cmd, backend_dir, config.env()) if backend_needed else None
-            frontend_proc = _start_runtime_process(frontend_cmd, frontend_dir, config.env()) if frontend_needed else None
-            started_processes.extend([backend_proc, frontend_proc])
+            logs = section.get("runtime_log_dir")
+            backend_log = {"log_path": Path(logs) / "backend.log"} if logs else {}
+            frontend_log = {"log_path": Path(logs) / "frontend.log"} if logs else {}
+            backend_proc = _start_runtime_process(backend_cmd, backend_dir, config.env(), **backend_log) if backend_needed else None
+            if backend_proc is not None:
+                started_processes.append(backend_proc)
+            frontend_proc = _start_runtime_process(frontend_cmd, frontend_dir, config.env(), **frontend_log) if frontend_needed else None
+            started_processes.append(frontend_proc)
 
             if backend_proc is not None:
                 findings.append(Finding("kx.runtime.backend-start", PASS, "Backend runtime started by LevelUpDiag.", "runtime", path=str(backend_dir)))

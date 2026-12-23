@@ -1,6 +1,7 @@
 from __future__ import annotations
 import os
 import re
+import hashlib
 from pathlib import Path
 
 FORBIDDEN = ("/api/home/", "/api/konsultations/", "/api/reseau/", "/api/profil/")
@@ -191,8 +192,26 @@ def auth_contract_audit(frontend: Path, backend: Path) -> dict:
     }
 
 
+# Exact source reviewed from app commit 860e0d1e50d0b9d233177dfb8fbdbae5b69a6d58.
+# Any modification reinstates the existing warning. No wildcard exemption.
+_REVIEWED_CSRF = {'app/kidaxion/page.tsx': ('a159c3a61400a6651062ff97d605e884f4f20992964e041e3c7b4733a907e09d', 'api.post imports canonical api.ts; default post calls apiPost -> apiRequestJson -> apiFetch with CSRF header', 'b7f55bd27e35b22dfc450e35d86c7779b74086f3a4a0594c7882afe27d3cfdcf'), 'components/AccessibleWorkspaceTabs.tsx': ('ac18e32ed90ca879fc7a38a78d669a4673bd7c563b40d559bc4af81a861d2262', 'Map ref buttons.current.delete(item.key), no HTTP mutation', None), 'middleware.ts': ('09e40088fc837a1fa4d97aed784e46ac13b40df040def97df5945c4491719452', "NextResponse response.headers.delete('X-Frame-Options'), no HTTP mutation", None)}
+
+def _reviewed_csrf(frontend: Path, rel: str, text: str) -> str | None:
+    item = _REVIEWED_CSRF.get(rel.replace("\\", "/"))
+    if item is None:
+        return None
+    expected, rationale, client_hash = item
+    if hashlib.sha256(text.encode("utf-8")).hexdigest() != expected:
+        return None
+    if client_hash is not None:
+        client = _read_text(frontend / "api.ts")
+        if hashlib.sha256(client.encode("utf-8")).hexdigest() != client_hash:
+            return None
+    return rationale
+
+
 def audit(frontend: Path, backend: Path) -> dict:
-    double=[]; forbidden=[]; mutations=[]; endpoints=set(); world_owned_unscoped=[]
+    double=[]; forbidden=[]; mutations=[]; reviewed=[]; endpoints=set(); world_owned_unscoped=[]
     for p in _files(frontend):
         try: text=p.read_text(encoding='utf-8', errors='ignore')
         except OSError: continue
@@ -207,11 +226,16 @@ def audit(frontend: Path, backend: Path) -> dict:
                 world_owned_unscoped.append((rel, endpoint))
         if MUTATION.search(code) and ('credentials' in code or 'apiFetch' in code or 'fetch(' in code or '.post(' in code or '.put(' in code or '.patch(' in code or '.delete(' in code):
             if not _uses_csrf_safe_client(code):
-                mutations.append(rel)
+                rationale = _reviewed_csrf(frontend, rel, text)
+                if rationale:
+                    reviewed.append({"path": rel, "rationale": rationale,
+                                     "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()})
+                else:
+                    mutations.append(rel)
     prefixes=backend_prefixes(backend)
     unmapped=[]
     for ep in sorted(endpoints):
         if ep.startswith(FORBIDDEN): continue
         if prefixes and not any(ep==p or ep.startswith(p.rstrip('/')+'/') for p in prefixes):
             unmapped.append(ep)
-    return {'double_api':double,'forbidden':forbidden,'csrf_risk_files':sorted(set(mutations)),'unmapped':unmapped,'world_owned_unscoped':sorted(set(world_owned_unscoped)),'backend_prefixes':sorted(prefixes),'frontend_endpoints':sorted(endpoints),'auth_contract':auth_contract_audit(frontend, backend)}
+    return {'double_api':double,'forbidden':forbidden,'csrf_risk_files':sorted(set(mutations)),'csrf_reviewed_files':reviewed,'unmapped':unmapped,'world_owned_unscoped':sorted(set(world_owned_unscoped)),'backend_prefixes':sorted(prefixes),'frontend_endpoints':sorted(endpoints),'auth_contract':auth_contract_audit(frontend, backend)}
