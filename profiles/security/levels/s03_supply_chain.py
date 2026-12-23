@@ -101,6 +101,42 @@ def _run_capsule_manager_alignment(cfg, report):
     )
 
 
+def _offline_gate(cfg):
+    """Use only a fresh signed, candidate-bound native measurement, not a tag."""
+    import hashlib
+    import json
+    from assurance.profile_v69 import DEVELOPMENT, policy_version
+    from assurance.preactivation import verify_preactivation
+    from profiles.security.support.capsule_manager import remote_probe_script
+    from profiles.security.support.remote import run_script
+    from profiles.security.levels.s09_runtime import _section
+
+    expected = cfg.get("supply_chain", {}).get("offline_release_set_digest")
+    if (policy_version(cfg) != DEVELOPMENT
+            or cfg.get("capsule_manager", {}).get("preactivation_required") is not True
+            or not isinstance(expected, str)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", expected)):
+        return False, "Offline development measurement configuration invalid"
+    try:
+        result = run_script(cfg, remote_probe_script(cfg), privileged=True, timeout_seconds=120)
+        if result.get("exit_code") != 0 or result.get("timed_out"):
+            return False, "Could not read native signed evidence"
+        text = result["stdout_tail"]
+        payload = json.loads(_section(text, "KX_SECURITY_GATE", "KX_SECURITY_GATE_SIGNATURE"))
+        envelope = json.loads(_section(text, "KX_SECURITY_GATE_SIGNATURE"))
+        valid, reason = verify_preactivation(payload, envelope, cfg, Path(cfg["_target_root"]))
+        if not valid:
+            return False, reason
+        identity = payload["subject"]["release_identity"]
+        measured = "sha256:" + hashlib.sha256(json.dumps(identity, sort_keys=True,
+                         separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+        if measured != expected:
+            return False, "Signed measurement identifies a different ReleaseSet"
+        return True, measured
+    except Exception as exc:
+        return False, "Native measurement unavailable: " + type(exc).__name__
+
+
 def run(cfg,report):
     root=Path(cfg["_target_root"])
     manifests=[]
@@ -165,7 +201,23 @@ def run(cfg,report):
                         mutable_images.append({**record,"reason":"release dependency is not pinned by sha256 digest"})
                     elif ":latest" in value or ("@" not in value and ":" not in value):
                         weakly_pinned_images.append(record)
-    if require_digests:
+    if require_digests and supply_cfg.get("offline_release_set_digest"):
+        # Source recipe references are not the deployed OCI artifacts. The
+        # native signed measurement verifies the loaded archives, immutable
+        # Compose image identities and pull_policy=never. S09 and the final
+        # ReleaseSet independently validate the same exact subject.
+        valid, reason = _offline_gate(cfg)
+        report.add("supply_chain.container_images.immutable", "PASS" if valid else "FAIL",
+                   "supply_chain", "Signed offline deployment identity verified." if valid else
+                   "Signed offline deployment identity could not be verified.",
+                   evidence={"measurement":reason, "artifact_kind":"offline-capsule"},
+                   release_blocker=not valid)
+        report.add("supply_chain.build_recipe.static_pinning", "SKIP" if mutable_images else "PASS",
+                   "supply_chain",
+                   "Build recipe pinning remains an unqualified audit; deployment uses measured offline images."
+                   if mutable_images else "Static image recipes are digest-pinned.",
+                   evidence=mutable_images[:100] if mutable_images else None)
+    elif require_digests:
         report.add("supply_chain.container_images.immutable","FAIL" if mutable_images else "PASS","supply_chain",
                    "One or more non-local release images are mutable or unresolved." if mutable_images else "All statically declared non-local release images are pinned by immutable sha256 digests.",
                    evidence=mutable_images[:100] if mutable_images else None,

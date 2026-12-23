@@ -35,6 +35,74 @@ def section(text,name,next_name=None):
         s=s.split(f"__{next_name}__",1)[0]
     return s.strip()
 
+EXACT = r'''
+set -eu
+echo "__EXACT_IMAGES__"
+docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}}|{{.ID}}'
+echo "__EXACT_CONTAINERS__"
+ids=$(docker ps -q)
+for id in $ids; do
+  docker inspect --format '{{.Name}}|{{.Image}}|{{index .Config.Labels "com.docker.compose.project"}}' "$id"
+done
+echo "__EXACT_END__"
+'''
+
+
+def exact_inventory(text, expected_images, expected_containers, ps, inspect):
+    """Exact tag/digest and container name/image/project tuples, no wildcard."""
+    if text.count("__EXACT_IMAGES__") != 1 or text.count("__EXACT_CONTAINERS__") != 1 or text.count("__EXACT_END__") != 1:
+        raise ValueError("Incomplete exact Docker inventory")
+    image_rows = [tuple(x.split("|")) for x in section(text, "EXACT_IMAGES", "EXACT_CONTAINERS").splitlines() if x.strip()]
+    container_rows = [tuple(x.split("|")) for x in section(text, "EXACT_CONTAINERS", "EXACT_END").splitlines() if x.strip()]
+    digest = re.compile(r"sha256:[0-9a-f]{64}\Z")
+    if (not image_rows or not container_rows
+        or any(len(x)!=2 or not digest.fullmatch(x[1]) for x in image_rows)
+        or any(len(x)!=3 or not x[0].startswith("/") or not digest.fullmatch(x[1]) for x in container_rows)
+        or len({x[0] for x in container_rows}) != len(container_rows)):
+        raise ValueError("Malformed exact Docker inventory")
+    allowed_i = {tuple(x) for x in expected_images}
+    allowed_c = {tuple(x) for x in expected_containers}
+    if not allowed_i or not allowed_c:
+        raise ValueError("Empty approved Docker inventory")
+    observed_c = set(container_rows)
+    # The independently collected existing privilege audit must cover all live containers.
+    audit_names = {"/" + x.split("|")[1] for x in ps if len(x.split("|")) >= 2}
+    inspect_names = {x.split("|")[1] for x in inspect if len(x.split("|")) >= 2}
+    names = {x[0] for x in container_rows}
+    if audit_names != names or inspect_names != names:
+        raise ValueError("Docker inventory changed or privilege audit incomplete")
+    unknown_i = sorted(set(image_rows)^allowed_i)
+    # All expected running services, no unknown or missing service.
+    delta_c = sorted(observed_c ^ allowed_c)
+    if any(x[1] not in {i[1] for i in image_rows} for x in observed_c):
+        raise ValueError("Running image absent from image inventory")
+    return unknown_i, delta_c
+
+
+def _exact_allowlist(cfg,report,ps,inspect):
+    from assurance.profile_v69 import DEVELOPMENT, policy_version
+    settings=cfg.get("remote",{}).get("docker",{})
+    try:
+        if policy_version(cfg)!=DEVELOPMENT or settings.get("strict_container_allowlist") is not True:
+            raise ValueError("Exact shared-VPS allowlist requires strict development qualification")
+        result=run_script(cfg,EXACT,privileged=True,timeout_seconds=120)
+        if result.get("exit_code")!=0 or result.get("timed_out"):
+            raise ValueError("Exact Docker inventory collection failed")
+        unknown_i, delta_c=exact_inventory(result["stdout_tail"], settings["exact_images"],
+                                           settings["exact_running_containers"],ps,inspect)
+    except Exception as exc:
+        report.add("docker.images.allowlist","FAIL","docker","Exact Docker inventory could not be verified.",
+                   evidence={"error":type(exc).__name__,"reason":str(exc)},release_blocker=True)
+        report.add("docker.container_allowlist","FAIL","docker","Exact running service inventory could not be verified.",release_blocker=True)
+        return
+    report.add("docker.images.allowlist","FAIL" if unknown_i else "PASS","docker",
+               "Unexpected Docker image identity." if unknown_i else "Observed local image inventory matches the explicit digest list; untagged retention is not launch approval.",
+               evidence=unknown_i or None,release_blocker=bool(unknown_i))
+    report.add("docker.container_allowlist","FAIL" if delta_c else "PASS","docker",
+               "Running service inventory differs." if delta_c else "Exact container names, projects and images match the approved live baseline.",
+               evidence=delta_c or None,release_blocker=bool(delta_c))
+
+
 def run(cfg,report):
     try:
         r=run_script(cfg,BASE,timeout_seconds=60)
@@ -118,6 +186,11 @@ def run(cfg,report):
                evidence=ioc[:100] if ioc else None)
     docker_cfg=cfg.get("remote",{}).get("docker",{})
     strict=bool(docker_cfg.get("strict_container_allowlist",False))
+
+    if "exact_images" in docker_cfg or "exact_running_containers" in docker_cfg:
+        _exact_allowlist(cfg,report,ps,inspect)
+        report.metrics.update({"running_containers":len(ps),"images":len(imgs),"inspect_rows":len(inspect)})
+        return
 
     allowed_prefixes=tuple(str(x).strip() for x in docker_cfg.get("allowed_image_prefixes",[]) if str(x).strip())
     if strict and not allowed_prefixes:

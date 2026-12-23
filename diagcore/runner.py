@@ -86,7 +86,7 @@ def _print_findings(data,evidence_chars=700):
             if len(text)>evidence_chars:text='...'+text[-evidence_chars:]
             for line in text.splitlines()[-8:]:log_line(f'      {line}')
 
-def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_override=None,fail_fast=None):
+def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_override=None,fail_fast=None,before_level=None):
     root=(config.diagnostics_root_path if config else Path(__file__).resolve().parents[1])
     cfg=config or load_config(root,target_override);m=load_manifest(root)
     if levels is None:
@@ -116,14 +116,22 @@ def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_o
     current.mkdir(parents=True,exist_ok=True)
     run_id=make_run_id();started=utc_now();write_json(current/'effective_config.json',redact_data(cfg.data))
     expected=[x['id'] for x in selected];expected_n=[x for x in expected if x.startswith('N')]
-    env=diagnostic_subprocess_env();heartbeat=int(exec_cfg.get('command_heartbeat_seconds',15) or 0)
+    env=diagnostic_subprocess_env()
+    if before_level is not None:
+        # Signing is performed by the parent, never by local product workers.
+        env.pop('KDIAG_RELEASE_SIGNING_KEY_PASSWORD', None)
+        env.pop('KDIAG_RELEASE_SIGNING_KEY', None)
+    heartbeat=int(exec_cfg.get('command_heartbeat_seconds',15) or 0)
     env.update({'KDIAG_UNIFIED':'1','KDIAG_CAMPAIGN':selection,'KDIAG_EXPECTED_LEVELS':','.join(expected),'KDIAG_RUN_ID':run_id,'KDIAG_HEARTBEAT_SECONDS':str(heartbeat),
                 'LEVELUPDIAG_CAMPAIGN':selection,'LEVELUPDIAG_EXPECTED_LEVELS':','.join(expected_n),'LEVELUPDIAG_RUN_ID':run_id,'LEVELUPDIAG_HEARTBEAT_SECONDS':str(heartbeat)})
     write_json(current/'run.json',{'schema':'konnaxiondiag.run.v1','run_id':run_id,'campaign':selection,'expected_levels':expected,'started_at':started,'target_repo_root':str(target)})
     log_line(f'KonnaxionDiag v{VERSION} - {selection}');log_line('Sequence: '+' -> '.join(expected))
     results={};ff=bool(exec_cfg.get('fail_fast',False)) if fail_fast is None else bool(fail_fast)
     for index,meta in enumerate(selected,1):
-        lid=meta['id'];deps={d:results[d].get('verdict') for d in meta.get('depends_on',[]) if d in results}
+        lid=meta['id']
+        if before_level is not None:
+            before_level(lid, cfg, current, results)
+        deps={d:results[d].get('verdict') for d in meta.get('depends_on',[]) if d in results}
         bad=_dependency_blockers(meta,deps)
         out=current/'levels'/lid/'result.json';out.parent.mkdir(parents=True,exist_ok=True)
         if bad:
