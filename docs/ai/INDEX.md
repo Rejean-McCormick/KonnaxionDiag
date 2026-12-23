@@ -72,3 +72,5 @@ Lire [le contrat de qualification Worlds](../GO_LIVE_V6115_WORLDS.md). Distingue
 ## V6.11.6 — Reprise après expiration de la Gate
 
 Lisez [le contrat de continuation signé](../GO_LIVE_V6116_CONTINUATION.md). Faire approuver les risques avant de rafraîchir S09; une autorisation expirée n’est jamais réutilisable.
+
+- [V6.11.8 — récupération de basculement interrompu](../GO_LIVE_V6118_INTERRUPTED_CUTOVER.md) : renouveler l'admission à partir des preuves historiques authentifiées, mesurer les niveaux actuels et confirmer S12 après le démarrage. Exception bornée au profil Développement, pas de replay.

@@ -113,7 +113,7 @@ def refresh_s09_for_final_gate(cfg, current, results):
 
 
 def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_override=None,fail_fast=None,before_level=None,
-                 continuation_from=None,continuation_public_key=None,continuation_subject=None):
+                 continuation_from=None,continuation_public_key=None,continuation_subject=None,cutover_recovery=None):
     root=(config.diagnostics_root_path if config else Path(__file__).resolve().parents[1])
     cfg=config or load_config(root,target_override);m=load_manifest(root)
     if levels is None:
@@ -141,11 +141,18 @@ def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_o
             raise ValueError("Continuation only for a protected complete release-all")
         if not continuation_public_key or not continuation_subject:
             raise ValueError("Continuation requires trusted public key and independently measured subject")
-        from .continuation import load_expired_release_continuation
-        original_run,retained,continuation=load_expired_release_continuation(
-            cfg,continuation_from,continuation_public_key,continuation_subject,[x["id"] for x in selected])
+        if cutover_recovery is not None:
+            from .cutover_recovery import load_cutover_continuation
+            original_run,retained,continuation=load_cutover_continuation(
+                cfg,continuation_from,continuation_public_key,continuation_subject,[x["id"] for x in selected],cutover_recovery)
+        else:
+            from .continuation import load_expired_release_continuation
+            original_run,retained,continuation=load_expired_release_continuation(
+                cfg,continuation_from,continuation_public_key,continuation_subject,[x["id"] for x in selected])
         if current.exists():
             raise ValueError("Continuation must preserve original current in a separate directory")
+    elif cutover_recovery is not None:
+        raise ValueError("Cutover recovery requires original signed campaign")
     before=_git_status(target,(*ignore,*restore)) if protect else None
     restore_state=_snapshot_paths(target,restore) if protect else {}
     if current.exists():shutil.rmtree(current,ignore_errors=True)
@@ -184,6 +191,7 @@ def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_o
                 raise RuntimeError("Copied observation differs: "+lid)
             results[lid]=retained[lid]
             log_line(f"[{index:02d}/{len(selected):02d}] {lid} - PASS (original signed campaign observation retained)")
+            if lid=="S12":log_line("S12 retained PRE-CUTOVER only; fresh S12 required after native start")
             continue
         if before_level is not None:
             before_level(lid, cfg, current, results)

@@ -54,3 +54,7 @@ Lire [le contrat de qualification Worlds](docs/GO_LIVE_V6115_WORLDS.md). Disting
 ## V6.11.6 — Reprise après expiration de la Gate
 
 Lisez [le contrat de continuation signé](docs/GO_LIVE_V6116_CONTINUATION.md). Faire approuver les risques avant de rafraîchir S09; une autorisation expirée n’est jamais réutilisable.
+
+## V6.11.8 — récupération d'un basculement interrompu
+
+Lire [le contrat borné](docs/GO_LIVE_V6118_INTERRUPTED_CUTOVER.md). Ne jamais prolonger une admission expirée. En Développement uniquement, avec accord explicite et provenance validée, conserver la mesure S12 historique de la cible avant interruption et mesurer le réseau maintenant; S12 intégral réel est obligatoire après démarrage. Aucun PASS frais inventé et aucun relâchement du PEP. Distinguer la réussite des tests simulés de celle du job réel.

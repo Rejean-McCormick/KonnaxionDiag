@@ -156,6 +156,10 @@ def build_final_release_verdict(*,campaign:str,run_id:str,target_root:Path,resul
             verdict = authorization["verdict"] = "BLOCKED"
         elif deadlines:
             authorization["expires_at"] = min(expiration, *deadlines).isoformat()
+    if continuation and continuation.get("schema")=="konnaxiondiag.interrupted-cutover-continuation.v1":
+        from .cutover_recovery import bound_authorization
+        if not bound_authorization(authorization,continuation,policy,release_set_digest,issued):
+            verdict=authorization["verdict"]="BLOCKED"
     payload={
       'schema':'konnaxiondiag.release-verdict.v5','standard':'KonnaxionDiag','standard_version':VERSION,
       'campaign':campaign,'run_id':run_id,'target_repo_root':str(target_root),'created_at':issued.isoformat(),
