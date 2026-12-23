@@ -3,6 +3,7 @@ import json, re, time
 from pathlib import Path
 from profiles.security.support.remote import run_script, RemoteBlocked
 from diagcore.utils import read_json
+from diagcore.backup_metadata import metadata_script, evaluate_metadata
 from diagcore.assurance import RESTORE_DRILL_PURPOSE, resolve_trusted_public_keys, temporal_attestation_check, verify_signed_attestation, parse_time
 from assurance.attestation import ATTESTATION_SCHEMA
 from assurance.lifecycle import validate_scoped_attestation
@@ -24,48 +25,23 @@ def run(cfg,report):
         report.add("recovery.backups.configured","BLOCKED","recovery","No remote backup_paths are configured.",
                    recommendation="Configure at least one off-release backup directory before release.")
     else:
-        blocks=[]
-        for p in paths:
-            blocks.append(f'''
-p={shq(p)}
-if [ -e "$p" ]; then
-  latest=$(find "$p" -type f -printf '%T@|%s|%p\\n' 2>/dev/null | sort -nr | head -1)
-  if [ -n "$latest" ]; then echo "FOUND|$p|$latest"; else echo "EMPTY|$p"; fi
-else
-  echo "MISSING|$p"
-fi
-''')
-        script="set +e\n"+"\n".join(blocks)
+        script=metadata_script(paths)
         try:
-            r=run_script(cfg,script,timeout_seconds=90)
+            r=run_script(cfg,script,privileged=True,timeout_seconds=90)
         except RemoteBlocked as e:
             report.add("recovery.backups.remote","BLOCKED","recovery",str(e))
             r=None
         if r is not None:
-            if r["exit_code"]!=0:
-                report.add("recovery.backups.remote","INFRA_ERROR","recovery","Backup metadata collection failed.",evidence=r)
+            if r.get("timed_out") or r["exit_code"]!=0:
+                report.add("recovery.backups.remote","INFRA_ERROR","recovery","Privileged read-only backup metadata collection failed.",evidence=r)
             else:
-                now=time.time(); max_age=float(cfg.get("remote",{}).get("backup_max_age_hours",30))*3600
-                rows=[]; stale=[]; bad=[]
-                for line in r["stdout_tail"].splitlines():
-                    if line.startswith(("MISSING|","EMPTY|")):
-                        bad.append(line); continue
-                    if line.startswith("FOUND|"):
-                        parts=line.split("|",4)
-                        if len(parts)>=5:
-                            try:
-                                ts=float(parts[2]); age=round((now-ts)/3600,2)
-                            except Exception:
-                                age=None
-                            row={"base":parts[1],"mtime_epoch":parts[2],"size":parts[3],"path":parts[4],"age_hours":age}
-                            rows.append(row)
-                            if age is None or age>max_age/3600:
-                                stale.append(row)
-                verdict="FAIL" if bad or stale else "PASS"
+                max_age=float(cfg.get("remote",{}).get("backup_max_age_hours",30))
+                ok,rows,stale,bad=evaluate_metadata(paths,r["stdout_tail"],time.time(),max_age)
+                verdict="PASS" if ok else "FAIL"
                 report.add("recovery.backups.recent",verdict,"recovery",
-                           "Backup path is missing/empty or latest backup is stale." if verdict=="FAIL" else "Recent backup evidence exists.",
+                           "Recent backup metadata exists." if ok else "Backup metadata is missing, invalid, empty or stale.",
                            evidence={"latest":rows,"problems":bad,"stale":stale},
-                           recommendation="Create a fresh backup and copy it off-server before release." if verdict=="FAIL" else None)
+                           recommendation=None if ok else "Inspect the native backup receipt and actual backup directory; do not weaken permissions.")
     rel=cfg.get("recovery",{}).get("restore_attestation_file","securitydiag/attestations/restore-drill.local.json")
     att_path=(Path(cfg["_target_root"])/rel).resolve(strict=False)
     target=Path(cfg["_target_root"]).resolve(strict=False)

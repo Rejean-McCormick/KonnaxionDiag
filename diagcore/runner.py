@@ -9,6 +9,7 @@ from .utils import read_json,write_json,redact,redact_data,utc_now,log_line,disp
 from .verdicts import campaign_verdict,exit_code
 from .correlation import build_cross_domain
 from .release_gate import build_final_release_verdict
+from .generated_outputs import snapshot_generated, preserve_generated
 from .subprocesses import hidden_process_kwargs, diagnostic_subprocess_env, decode_process_output
 
 DEFAULT_IGNORE=('frontend/next-env.d.ts',)
@@ -138,6 +139,9 @@ def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_o
             log_line(f'[{index:02d}/{len(selected):02d}] {lid} {meta["name"]} - START')
             cmd=[sys.executable,str(root/'kdiag.py'),'_worker','--level',lid,'--run-id',run_id,'--output',str(out),'--target',str(target)]
             t0=time.monotonic()
+            # Do not let N04/N10's generated inventories pollute the source
+            # identity consumed by S13, S14 and the final signed ReleaseSet.
+            scanner_snapshot=snapshot_generated(target,lid) if protect else {}
             try:
                 cp=subprocess.run(cmd,cwd=str(target),env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=False,timeout=timeout,shell=False,check=False,**hidden_process_kwargs())
                 if out.is_file():data=read_json(out)
@@ -146,6 +150,11 @@ def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_o
                     now=utc_now();data={'schema':REPORT_SCHEMA,'standard':'KonnaxionDiag','standard_version':VERSION,'profile':meta['profile'],'run_id':run_id,'level_id':lid,'level_name':meta['name'],'target_repo_root':str(target),'started_at':now,'ended_at':now,'verdict':'INFRA_ERROR','findings':[{'id':'diagnostics.worker.missing_result','verdict':'INFRA_ERROR','category':'diagnostics','message':'Worker did not produce a result.','evidence':{'return_code':cp.returncode,'stderr_tail':redact(stderr_text[-2000:])}}],'artifacts':[],'metrics':{}};write_json(out,data)
             except subprocess.TimeoutExpired:
                 now=utc_now();data={'schema':REPORT_SCHEMA,'standard':'KonnaxionDiag','standard_version':VERSION,'profile':meta['profile'],'run_id':run_id,'level_id':lid,'level_name':meta['name'],'target_repo_root':str(target),'started_at':now,'ended_at':now,'verdict':'INFRA_ERROR','findings':[{'id':'diagnostics.worker.timeout','verdict':'INFRA_ERROR','category':'diagnostics','message':f'Level exceeded {timeout}s timeout.'}],'artifacts':[],'metrics':{}};write_json(out,data)
+            finally:
+                scanner_outputs=preserve_generated(target,scanner_snapshot,out.parent/'generated') if scanner_snapshot else []
+            if scanner_outputs:
+                data["generated_outputs"]=scanner_outputs
+                write_json(out,data)
             log_line(f'[{index:02d}/{len(selected):02d}] {lid} - {data.get("verdict")} ({time.monotonic()-t0:.1f}s)');_print_findings(data)
         results[lid]=data
     restored=_restore_paths(target,restore_state) if protect else []

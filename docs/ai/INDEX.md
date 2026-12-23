@@ -58,3 +58,5 @@ For EkoH regression start with [`EKOH_QUALIFICATION.md`](../EKOH_QUALIFICATION.m
 ## Reprise V6.5.1
 
 Le staging V6.4C du 20 décembre 2026 est observé et conserve la candidate originale. Lire [le contrat de préactivation V6.5.1](../PREACTIVATION_OFFLINE_V65.md). L'intégration du producteur et du vérificateur n'est ni une preuve S09 réelle ni une admission ; poursuivre sur main exclusivement après tests, et ne pas modifier le VPS pendant ce jalon.
+
+> **V6.11.1 — diagnostic et qualification offline :** lire [guide de reprise](../GO_LIVE_V6111_DIAGNOSTIC.md). Préparer l'environnement épinglé avant release-all, préserver les sorties générées à chaque niveau et lire les métadonnées des sauvegardes sous le contexte d'audit prévu. Ne pas réexécuter S13 ni assimiler l'ancien runtime à la candidate. Aucun relâchement du PEP.
