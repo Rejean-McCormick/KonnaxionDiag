@@ -50,3 +50,7 @@ Lire [GO_LIVE_V6114_LOCAL_QUALIFICATION.md](docs/GO_LIVE_V6114_LOCAL_QUALIFICATI
 ## V6.11.5 — Worlds et qualification native
 
 Lire [le contrat de qualification Worlds](docs/GO_LIVE_V6115_WORLDS.md). Distinguer les tests du moteur autonome de l’intégration métier dans Konnaxion. Ne pas neutraliser une erreur de test ou de nettoyage et ne jamais appliquer de cascade à une base réelle.
+
+## V6.11.6 — Reprise après expiration de la Gate
+
+Lisez [le contrat de continuation signé](docs/GO_LIVE_V6116_CONTINUATION.md). Faire approuver les risques avant de rafraîchir S09; une autorisation expirée n’est jamais réutilisable.

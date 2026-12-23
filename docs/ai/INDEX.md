@@ -68,3 +68,7 @@ Le staging V6.4C du 20 décembre 2026 est observé et conserve la candidate orig
 ## V6.11.5 — Worlds et qualification native
 
 Lire [le contrat de qualification Worlds](../GO_LIVE_V6115_WORLDS.md). Distinguer les tests du moteur autonome de l’intégration métier dans Konnaxion. Ne pas neutraliser une erreur de test ou de nettoyage et ne jamais appliquer de cascade à une base réelle.
+
+## V6.11.6 — Reprise après expiration de la Gate
+
+Lisez [le contrat de continuation signé](../GO_LIVE_V6116_CONTINUATION.md). Faire approuver les risques avant de rafraîchir S09; une autorisation expirée n’est jamais réutilisable.

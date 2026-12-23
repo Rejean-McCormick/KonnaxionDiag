@@ -86,7 +86,34 @@ def _print_findings(data,evidence_chars=700):
             if len(text)>evidence_chars:text='...'+text[-evidence_chars:]
             for line in text.splitlines()[-8:]:log_line(f'      {line}')
 
-def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_override=None,fail_fast=None,before_level=None):
+def refresh_s09_for_final_gate(cfg, current, results):
+    """Re-execute only S09 after human review; never manufacture its PASS."""
+    if results.get("S09",{}).get("verdict")!="PASS":
+        raise RuntimeError("No successful S09 to refresh")
+    run=read_json(current/"run.json");root=cfg.diagnostics_root_path
+    out=current/"levels/S09/result.json"
+    history=current/"refresh-history"/("S09-"+uuid.uuid4().hex+".json")
+    history.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(out,history)
+    out.unlink()
+    env=diagnostic_subprocess_env()
+    env.pop("KDIAG_RELEASE_SIGNING_KEY_PASSWORD",None);env.pop("KDIAG_RELEASE_SIGNING_KEY",None)
+    env.update(KDIAG_UNIFIED="1",KDIAG_CAMPAIGN="release-all",KDIAG_RUN_ID=run["run_id"],
+               KDIAG_EXPECTED_LEVELS=",".join(run["expected_levels"]))
+    cmd=[sys.executable,str(root/"kdiag.py"),"_worker","--level","S09","--run-id",run["run_id"],
+         "--output",str(out),"--target",str(cfg.target_root_path)]
+    cp=subprocess.run(cmd,cwd=str(cfg.target_root_path),env=env,stdin=subprocess.DEVNULL,
+                      stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=180,check=False,**hidden_process_kwargs())
+    if cp.returncode or not out.is_file():
+        raise RuntimeError("Native S09 refresh worker failed")
+    data=read_json(out)
+    if data.get("verdict")!="PASS" or data.get("run_id")!=run["run_id"] or data.get("level_id")!="S09":
+        _print_findings(data);raise RuntimeError("Native S09 refreshed evidence is not PASS")
+    results["S09"]=data
+    log_line("S09 - PASS (fresh native evidence after operator review)")
+
+
+def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_override=None,fail_fast=None,before_level=None,
+                 continuation_from=None,continuation_public_key=None,continuation_subject=None):
     root=(config.diagnostics_root_path if config else Path(__file__).resolve().parents[1])
     cfg=config or load_config(root,target_override);m=load_manifest(root)
     if levels is None:
@@ -108,13 +135,28 @@ def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_o
                     and [x['id'] for x in selected] == ['N00', 'N02', 'N03', 'N04'])
     if focused_ekoh:
         protect=False
+    continuation=None;retained={};original_run=None
+    if continuation_from is not None:
+        if selection!="release-all" or levels is not None or not campaign_meta.get("final_release_gate") or not protect or not mutation_forbidden:
+            raise ValueError("Continuation only for a protected complete release-all")
+        if not continuation_public_key or not continuation_subject:
+            raise ValueError("Continuation requires trusted public key and independently measured subject")
+        from .continuation import load_expired_release_continuation
+        original_run,retained,continuation=load_expired_release_continuation(
+            cfg,continuation_from,continuation_public_key,continuation_subject,[x["id"] for x in selected])
+        if current.exists():
+            raise ValueError("Continuation must preserve original current in a separate directory")
     before=_git_status(target,(*ignore,*restore)) if protect else None
     restore_state=_snapshot_paths(target,restore) if protect else {}
     if current.exists():shutil.rmtree(current,ignore_errors=True)
     session_dir=control/'konnaxion'
     if session_dir.exists():shutil.rmtree(session_dir,ignore_errors=True)
     current.mkdir(parents=True,exist_ok=True)
-    run_id=make_run_id();started=utc_now();write_json(current/'effective_config.json',redact_data(cfg.data))
+    run_id=original_run["run_id"] if original_run else make_run_id()
+    started=original_run["started_at"] if original_run else utc_now()
+    write_json(current/'effective_config.json',redact_data(cfg.data))
+    if continuation:
+        write_json(current/"continuation.json",continuation)
     expected=[x['id'] for x in selected];expected_n=[x for x in expected if x.startswith('N')]
     env=diagnostic_subprocess_env()
     if before_level is not None:
@@ -129,6 +171,20 @@ def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_o
     results={};ff=bool(exec_cfg.get('fail_fast',False)) if fail_fast is None else bool(fail_fast)
     for index,meta in enumerate(selected,1):
         lid=meta['id']
+        if lid in retained:
+            source=Path(continuation_from)/"levels"/lid
+            dest=current/"levels"/lid
+            # The signed digest, not a copied verdict label, authorizes retention.
+            if read_json(source/"result.json")!=retained[lid]:
+                raise RuntimeError("Archived observation changed while continuing: "+lid)
+            if any(p.is_symlink() for p in source.rglob("*")):
+                raise RuntimeError("Linked diagnostic evidence is not reusable")
+            shutil.copytree(source,dest)
+            if read_json(dest/"result.json")!=retained[lid]:
+                raise RuntimeError("Copied observation differs: "+lid)
+            results[lid]=retained[lid]
+            log_line(f"[{index:02d}/{len(selected):02d}] {lid} - PASS (original signed campaign observation retained)")
+            continue
         if before_level is not None:
             before_level(lid, cfg, current, results)
         deps={d:results[d].get('verdict') for d in meta.get('depends_on',[]) if d in results}
@@ -173,7 +229,14 @@ def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_o
     raw_verdict=campaign_verdict(ordered,required);correlation=build_cross_domain(ordered);write_json(current/'correlation.json',correlation)
     final=None
     if bool(campaign_meta.get('final_release_gate',False)):
-        final=build_final_release_verdict(campaign=selection,run_id=run_id,target_root=target,results=ordered,cfg=cfg.data,correlation=correlation,out_dir=current,target_protection=protection)
+        if continuation:
+            from .continuation import _time, MAX_CAMPAIGN_HOURS
+            from datetime import timedelta
+            if datetime.now(timezone.utc)-_time(started)>timedelta(hours=MAX_CAMPAIGN_HOURS):
+                raise RuntimeError("Original campaign exceeded continuation lifetime before final signing")
+        final_args=dict(campaign=selection,run_id=run_id,target_root=target,results=ordered,cfg=cfg.data,correlation=correlation,out_dir=current,target_protection=protection)
+        if continuation:final_args["continuation"]=continuation
+        final=build_final_release_verdict(**final_args)
     verdict=final.get('verdict') if final else raw_verdict
     if protection:verdict='ERROR'
     counts={}
@@ -181,6 +244,7 @@ def run_campaign(selection:str,*,levels=None,config:AppConfig|None=None,target_o
     summary={'schema':SUMMARY_SCHEMA,'standard':'KonnaxionDiag','standard_version':VERSION,'run_id':run_id,'campaign':selection,'selection':selection,'target_repo_root':str(target),'started_at':started,'ended_at':utc_now(),'verdict':verdict,'raw_campaign_verdict':raw_verdict,'counts':counts,'expected_levels':expected,'required_levels':[x['id'] for x in selected if x.get('required')],
              'levels':[{'id':r['level_id'],'name':r.get('level_name',''),'profile':r.get('profile'),'verdict':r.get('verdict'),'result':f"levels/{r['level_id']}/result.json"} for r in ordered],
              'cross_domain_correlation':'correlation.json','final_release_verdict':'release-verdict.json' if final else None,'target_protection':protection}
+    if continuation:summary['continuation']='continuation.json'
     write_json(current/'summary.json',summary)
     text=[f'KonnaxionDiag {selection} - {verdict}',f'Run: {run_id}',f'Target: {target}',f'Started: {display_time(started)}',f'Ended: {display_time(summary["ended_at"])}','']+[f"{r['level_id']:>4}  {r.get('verdict','ERROR'):<12} {r.get('level_name','')}  [{display_time(r.get('started_at'))} -> {display_time(r.get('ended_at'))}]" for r in ordered]
     (current/'summary.txt').write_text('\n'.join(text)+'\n',encoding='utf-8')

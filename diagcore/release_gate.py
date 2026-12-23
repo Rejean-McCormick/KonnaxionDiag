@@ -90,7 +90,7 @@ def _authorization(*,verdict:str,release_set_digest:str|None,run_id:str,cfg:dict
     }
 
 
-def build_final_release_verdict(*,campaign:str,run_id:str,target_root:Path,results:list[dict],cfg:dict[str,Any],correlation:dict[str,Any],out_dir:Path,target_protection:dict[str,Any]|None=None)->dict[str,Any]:
+def build_final_release_verdict(*,campaign:str,run_id:str,target_root:Path,results:list[dict],cfg:dict[str,Any],correlation:dict[str,Any],out_dir:Path,target_protection:dict[str,Any]|None=None,continuation:dict[str,Any]|None=None)->dict[str,Any]:
     n=[r for r in results if str(r.get('level_id','')).startswith('N')]
     s=[r for r in results if str(r.get('level_id','')).startswith('S')]
     n_hard=[r for r in n if r.get('verdict') in HARD]
@@ -169,6 +169,7 @@ def build_final_release_verdict(*,campaign:str,run_id:str,target_root:Path,resul
       'signature':signature_meta,
       **({'qualification_lifecycle': qualification} if policy in (POLICY_VERSION, *v69.POLICIES) else {}),
       **({'qualification_scope': scope} if policy in v69.POLICIES else {}),
+      **({'campaign_continuation':continuation} if continuation else {}),
       'consumer_contract':{
           'pep':'verify detached Ed25519 signature; require an activation-acceptable verdict; recompute the active ReleaseSet; require active release_set_digest == authorization.subject; verify authorization freshness/policy; fail closed on missing/unknown evidence',
           'release_set_digest':release_set_digest,
