@@ -1,3 +1,5 @@
+> **Consolidation du 24 décembre 2026 (correctifs locaux proposés) :** [contrat et limites](../ARCHIVE_RELEASE_ALL_2026-12-24.md). Les procédures et preuves natives précédentes demeurent applicables.
+
 > **Référence active V6.11 — GO LIVE et profil Développement :** [guide opératoire et consignes IA](../GO_LIVE_V611_DEVELOPMENT.md). Lire en premier pour toute reprise de capsule autonome. Standard et Renforcé inchangés ; Développement explicitement non Standard, aucune preuve inventée.
 
 <!-- koa-multilingual-v6-20261129:begin -->

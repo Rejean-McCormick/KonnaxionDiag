@@ -23,6 +23,8 @@ def parser():
     sc=sub.add_parser('show-config');sc.add_argument('--target')
     r=sub.add_parser('run');r.add_argument('selection');r.add_argument('--target');r.add_argument('--fail-fast',action='store_true')
     v=sub.add_parser('verify-run');v.add_argument('summary')
+    ar=sub.add_parser('archive-campaign',help='Archive signed release-all evidence for history only; never renews admission')
+    ar.add_argument('current');ar.add_argument('destination');ar.add_argument('--public-key',action='append',required=True)
     se=sub.add_parser('sign-evidence',help='Sign a JSON evidence object with a domain-separated Ed25519 signature')
     se.add_argument('input');se.add_argument('--purpose',required=True);se.add_argument('--key',required=True);se.add_argument('--output',required=True);se.add_argument('--key-id')
     ve=sub.add_parser('verify-evidence',help='Verify a detached signed JSON evidence object')
@@ -81,6 +83,10 @@ def main(argv=None):
             print((run_root/'summary.txt').read_text(encoding='utf-8'),end='');log_line(f'Evidence: {run_root}')
             if (run_root/'release-verdict.json').exists():log_line(f'Release verdict: {run_root/"release-verdict.json"}')
             return code
+        if args.cmd=='archive-campaign':
+            from .evidence_archive import archive_campaign
+            receipt=archive_campaign(Path(args.current),Path(args.destination),[Path(x).expanduser() for x in args.public_key])
+            print(json.dumps(receipt,indent=2,ensure_ascii=False));return 0
         if args.cmd=='verify-run':
             p=Path(args.summary);s=read_json(p)
             if s.get('schema')!=SUMMARY_SCHEMA:print('Invalid summary schema',file=sys.stderr);return 30
